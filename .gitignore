@@ -11,7 +11,7 @@
 #Testing Output folder
 .output/
 .idea
-.env
+**/.env
 db/connexion_together_db.php
 #Extension App-file
 *.app
@@ -25,6 +25,35 @@ rad.json
 #Test results file
 TestResults.xml
 
-node_modules/
+**/node_modules/
 
-assets/uploads/avatars/
+**/assets/uploads/avatars/
+
+
+*.log
+.DS_Store
+.env
+**/.env.backup
+**/dist
+**/.env.production
+.phpactor.json
+.phpunit.result.cache
+/.codex
+/.cursor/
+/.idea
+/.nova
+/.phpunit.cache
+/.vscode
+/.zed
+/auth.json
+/public/build
+/public/fonts-manifest.dev.json
+/public/hot
+/public/storage
+/storage/*.key
+/storage/pail
+**/vendor
+_ide_helper.php
+Homestead.json
+Homestead.yaml
+Thumbs.db
