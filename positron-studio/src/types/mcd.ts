@@ -16,7 +16,7 @@ export type SqlAttributeType =
 export interface McdAttribute {
     id: string;
     name: string;
-    alias?: string; // Préfixe SQL : alias_nom (invisible sur le MCD)
+    alias?: string;
     type: SqlAttributeType;
     isPrimaryKey: boolean;
     isNullable: boolean;
@@ -26,7 +26,7 @@ export interface McdAttribute {
 export interface McdEntity {
     id: string;
     name: string;
-    alias?: string; // Préfixe table SQL : alias_nom (invisible sur le MCD)
+    alias?: string;
     x: number;
     y: number;
     attributes: McdAttribute[];
@@ -42,7 +42,7 @@ export interface McdLink {
 export interface McdAssociation {
     id: string;
     name: string;
-    alias?: string; // Préfixe FK ou table de jointure
+    alias?: string;
     x: number;
     y: number;
     attributes: McdAttribute[];
@@ -59,7 +59,6 @@ export interface McdInheritance {
     y: number;
 }
 
-// Surcharges manuelles éditables directement dans la vue MLD
 export interface MldTableOverride {
     customName?: string;
     /** Pour une association N-N : permet d'éviter la table de jointure en migrant la FK dans cette entité cible */
@@ -83,11 +82,11 @@ export interface McdDiagram {
     entities: McdEntity[];
     associations: McdAssociation[];
     inheritances: McdInheritance[];
-    mldOverrides?: Record<string, MldTableOverride>; // clé = id de la table MLD (entity.id ou assoc.id)
+    mldOverrides?: Record<string, MldTableOverride>;
 }
 
 export interface MldColumn {
-    key: string; // Identifiant stable de la colonne avant renommage MLD
+    key: string;
     name: string;
     type: string;
     isPrimaryKey: boolean;

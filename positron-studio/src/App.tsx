@@ -82,8 +82,17 @@ function StudioHub() {
         <div style={{ height: "100vh", display: "flex", flexDirection: "column", background: "#09090b", color: "#fff", fontFamily: "sans-serif" }}>
           <header style={{ height: 48, padding: "0 16px", borderBottom: "1px solid #27272a", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-              <button onClick={() => setActiveEditor(null)} style={{ padding: "4px 10px", borderRadius: 6, background: "#27272a", color: "#fff", border: "none", cursor: "pointer" }}>
-                ← Retour
+              <button onClick={() => setActiveEditor(null)} style={{
+                padding: "4px 10px",
+                height: "28px",
+                width: "36px",
+                borderRadius: 6,
+                background: "#27272a",
+                color: "#fff",
+                border: "none",
+                cursor: "pointer"
+              }}>
+                <i className="ti ti-chevron-left"></i>
               </button>
               <strong>{activeEditor === "uml" ? "Studio UML" : "Studio MCD"}</strong>
             </div>
@@ -122,7 +131,6 @@ function StudioHub() {
                 style={{ width: 240, height: 140, borderRadius: 12, border: "1px solid #27272a", background: "#18181b", color: "#fff", cursor: "pointer", display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", gap: 8 }}
             >
               <span style={{ fontSize: 18, fontWeight: 600 }}>Diagramme de classes UML</span>
-              <span style={{ fontSize: 12, color: "#a1a1aa" }}>Génération de code Java</span>
             </button>
 
             <button
@@ -130,7 +138,6 @@ function StudioHub() {
                 style={{ width: 240, height: 140, borderRadius: 12, border: "1px solid #27272a", background: "#18181b", color: "#fff", cursor: "pointer", display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", gap: 8 }}
             >
               <span style={{ fontSize: 18, fontWeight: 600 }}>Modèle Conceptuel (MCD)</span>
-              <span style={{ fontSize: 12, color: "#a1a1aa" }}>Génération de script SQL</span>
             </button>
           </div>
         </main>

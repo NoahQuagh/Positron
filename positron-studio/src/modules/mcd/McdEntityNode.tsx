@@ -30,23 +30,24 @@ export function McdEntityNode({
                 top: entity.y,
                 width: 210,
                 borderRadius: 8,
-                background: "#18181b",
-                border: `2px solid ${isLinkSource ? "#f59e0b" : isSelected ? "#3b82f6" : "#3f3f46"}`,
+                background: "var(--bg-node-entity)",
+                border: `2px solid ${isLinkSource ? "var(--select-border-color-node-linked)" : isSelected ? "var(--select-border-color-node)" : "var(--border-color-node-entity)"}`,
                 boxShadow: "0 8px 20px rgba(0,0,0,0.4)",
-                cursor: "grab",
+                cursor: "inherit",
                 userSelect: "none",
             }}
         >
             <div
                 style={{
                     padding: "8px 12px",
+                    minHeight: "33px",
                     background: "#27272a",
                     borderTopLeftRadius: 6,
                     borderTopRightRadius: 6,
                     fontWeight: 700,
                     fontSize: 14,
                     textAlign: "center",
-                    borderBottom: "1px solid #3f3f46",
+                    borderBottom: "1px solid var(--border-color-header-node-entity)",
                 }}
             >
                 {entity.name}
@@ -59,13 +60,13 @@ export function McdEntityNode({
                             style={{
                                 textDecoration: attr.isPrimaryKey ? "underline" : "none",
                                 fontWeight: attr.isPrimaryKey ? 700 : 400,
-                                color: attr.isPrimaryKey ? "#60a5fa" : "#e4e4e7",
+                                color: attr.isPrimaryKey ? "var(--color-text-node-entity-pk)" : "var(--color-text-node-entity)",
                             }}
                         >
                             {attr.isPrimaryKey && <i className="ti ti-key" style={{ marginRight: 4 }} />}
                             {attr.name}
                         </span>
-                        <span style={{ color: "#71717a", fontSize: 11 }}>{attr.type}</span>
+                        <span style={{ color: "var(--color-text-node-entity-type)", fontSize: 11 }}>{attr.type}</span>
                     </div>
                 ))}
             </div>

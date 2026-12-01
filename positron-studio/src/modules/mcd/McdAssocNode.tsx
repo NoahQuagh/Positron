@@ -31,17 +31,17 @@ export function McdAssocNode({
                 minWidth: 130,
                 padding: "10px 18px",
                 borderRadius: 999,
-                background: "#1e1b4b",
-                border: `2px solid ${isLinkingMode ? "#f59e0b" : isSelected ? "#a855f7" : "#6366f1"}`,
+                background: "var(--bg-node-assos)",
+                border: `2px solid ${isLinkingMode ? "var(--select-border-color-node-linked)" : isSelected ? "var(--select-border-color-node)" : "var(--border-color-node-assos)"}`,
                 boxShadow: "0 8px 20px rgba(0,0,0,0.4)",
-                cursor: "grab",
+                cursor: "inherit",
                 userSelect: "none",
                 textAlign: "center",
             }}
         >
-            <div style={{ fontWeight: 700, fontSize: 13, color: "#e0e7ff" }}>{association.name}</div>
+            <div style={{ fontWeight: 700, fontSize: 13, color: "var(--color-text-node-assos)" }}>{association.name}</div>
             {association.attributes.length > 0 && (
-                <div style={{ marginTop: 4, borderTop: "1px solid #4338ca", paddingTop: 4, fontSize: 11, color: "#c7d2fe" }}>
+                <div style={{ marginTop: 4, borderTop: "1px solid var(--color-text-node-assos)", paddingTop: 4, fontSize: 11, color: "var(--color-text-node-assos)" }}>
                     {association.attributes.map((a) => a.name).join(", ")}
                 </div>
             )}

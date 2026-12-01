@@ -48,7 +48,7 @@ export function McdInspector({
         return (
             <div style={{ flex: 1, padding: 14 }}>
                 <p style={{ color: "#71717a", fontSize: 13, margin: 0 }}>
-                    Cliquez sur une entité, une association ou un triangle d'héritage sur le canvas pour modifier ses propriétés.
+                    Cliquez sur une entité, une association ou autre éléments sur le canvas pour modifier ses propriétés.
                 </p>
             </div>
         );
@@ -56,11 +56,10 @@ export function McdInspector({
 
     return (
         <div style={{ flex: 1, padding: 14, overflowY: "auto", display: "flex", flexDirection: "column", gap: 14 }}>
-            {/* --- INSPECTEUR ENTITÉ --- */}
             {selectedEntity && (
                 <>
                     <div>
-                        <label style={labelStyle}>Nom MCD (visible)</label>
+                        <label style={labelStyle}>Nom de l'entité</label>
                         <input
                             value={selectedEntity.name}
                             onChange={(e) => onUpdateEntity(selectedEntity.id, (ent) => ({ ...ent, name: e.target.value }))}
@@ -69,9 +68,9 @@ export function McdInspector({
                     </div>
 
                     <div>
-                        <label style={labelStyle}>Alias table MLD / SQL (masqué sur MCD)</label>
+                        <label style={labelStyle}>Alias</label>
                         <input
-                            placeholder="ex: tbl_clients (optionnel)"
+                            placeholder="alias..."
                             value={selectedEntity.alias ?? ""}
                             onChange={(e) => onUpdateEntity(selectedEntity.id, (ent) => ({ ...ent, alias: e.target.value }))}
                             style={{ ...inputStyle, borderColor: "#2563eb" }}
@@ -120,7 +119,7 @@ export function McdInspector({
                             >
                                 <div style={{ display: "flex", gap: 6 }}>
                                     <input
-                                        title="Nom MCD"
+                                        title="Nom attributs"
                                         value={attr.name}
                                         onChange={(e) =>
                                             onUpdateEntity(selectedEntity.id, (ent) => ({
@@ -146,7 +145,7 @@ export function McdInspector({
                                 </div>
 
                                 <input
-                                    placeholder="Alias colonne SQL (masqué sur MCD)"
+                                    placeholder="Alias d'attributs"
                                     value={attr.alias ?? ""}
                                     onChange={(e) =>
                                         onUpdateEntity(selectedEntity.id, (ent) => ({
@@ -156,7 +155,7 @@ export function McdInspector({
                                             ),
                                         }))
                                     }
-                                    style={{ ...inputStyle, fontSize: 11, padding: "4px 6px", color: "#93c5fd" }}
+                                    style={{ ...inputStyle, fontSize: 13, padding: "4px 6px", color: "#93c5fd" }}
                                 />
 
                                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 4, flexWrap: "wrap" }}>
@@ -234,11 +233,10 @@ export function McdInspector({
                 </>
             )}
 
-            {/* --- INSPECTEUR ASSOCIATION --- */}
             {selectedAssoc && (
                 <>
                     <div>
-                        <label style={labelStyle}>Nom MCD (visible)</label>
+                        <label style={labelStyle}>Nom de l'association</label>
                         <input
                             value={selectedAssoc.name}
                             onChange={(e) => onUpdateAssociation(selectedAssoc.id, (a) => ({ ...a, name: e.target.value }))}
@@ -247,9 +245,9 @@ export function McdInspector({
                     </div>
 
                     <div>
-                        <label style={labelStyle}>Alias SQL (nom FK ou table jointure)</label>
+                        <label style={labelStyle}>Alias</label>
                         <input
-                            placeholder="ex: client_id ou ligne_commande"
+                            placeholder="alias..."
                             value={selectedAssoc.alias ?? ""}
                             onChange={(e) => onUpdateAssociation(selectedAssoc.id, (a) => ({ ...a, alias: e.target.value }))}
                             style={{ ...inputStyle, borderColor: "#7c3aed" }}
@@ -345,7 +343,7 @@ export function McdInspector({
                                                 }))
                                             }
                                         />
-                                        Identification relative (entité faible / CIF)
+                                        Identification relative
                                     </label>
                                 )}
                             </div>
@@ -440,11 +438,10 @@ export function McdInspector({
                 </>
             )}
 
-            {/* --- INSPECTEUR HÉRITAGE MERISE --- */}
             {selectedInheritance && (
                 <>
                     <div>
-                        <label style={labelStyle}>Entité Mère (Super-classe)</label>
+                        <label style={labelStyle}>Entité Mère</label>
                         <select
                             value={selectedInheritance.parentId}
                             onChange={(e) =>
@@ -465,7 +462,7 @@ export function McdInspector({
                     </div>
 
                     <div>
-                        <label style={labelStyle}>Contrainte Merise</label>
+                        <label style={labelStyle}>Contrainte</label>
                         <select
                             value={selectedInheritance.constraint}
                             onChange={(e) =>
@@ -476,14 +473,14 @@ export function McdInspector({
                             }
                             style={inputStyle}
                         >
-                            <option value="XT">XT — Partition (Exclusif + Total)</option>
-                            <option value="X">X — Disjonction (Exclusif)</option>
-                            <option value="T">T — Totalité (Couverture)</option>
-                            <option value="NONE">Aucune contrainte (Chevauchement)</option>
+                            <option value="XT">XT — Partition</option>
+                            <option value="X">X — Disjonction</option>
+                            <option value="T">T — Totalité</option>
+                            <option value="NONE">Aucune contrainte</option>
                         </select>
                     </div>
 
-                    <div>
+                    <div>{/*TODO review necessaire*/}
                         <label style={labelStyle}>Traduction MLD / SQL</label>
                         <select
                             value={selectedInheritance.strategy}
@@ -501,7 +498,7 @@ export function McdInspector({
                     </div>
 
                     <div>
-                        <label style={labelStyle}>Entités Filles (Sous-classes)</label>
+                        <label style={labelStyle}>Entités Filles</label>
                         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                             {entities
                                 .filter((ent) => ent.id !== selectedInheritance.parentId)
