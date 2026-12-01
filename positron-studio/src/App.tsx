@@ -1,122 +1,155 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { useState, type FormEvent } from "react";
+import { AuthProvider, useAuth, type User } from "./context/AuthContext";
+import { apiFetch } from "./api/client";
+import { McdEditor } from "./modules/mcd/McdEditor";
 
-function App() {
-  const [count, setCount] = useState(0)
+type EditorMode = "uml" | "mcd" | null;
 
-  return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+interface LoginResponse {
+  token: string;
+  user: User | { user: User };
 }
 
-export default App
+function LoginView() {
+  const { login } = useAuth();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setError("");
+    setLoading(true);
+    try {
+      const res = await apiFetch<LoginResponse>("/login", {
+        method: "POST",
+        body: JSON.stringify({ email, password }),
+      });
+      if (res.success && res.data?.token) {
+        login(res.data.user, res.data.token);
+      } else {
+        setError(res.message || "Identifiants invalides.");
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erreur de connexion");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+      <div style={{ minHeight: "100vh", display: "grid", placeItems: "center", background: "#09090b", color: "#fff", fontFamily: "sans-serif" }}>
+        <form onSubmit={handleSubmit} style={{ width: 340, padding: 24, borderRadius: 12, background: "#18181b", border: "1px solid #27272a", display: "flex", flexDirection: "column", gap: 12 }}>
+          <h2 style={{ margin: 0 }}>Positron Studio</h2>
+          <p style={{ margin: 0, fontSize: 13, color: "#a1a1aa" }}>Connectez-vous avec votre compte Positron</p>
+
+          <input
+              type="email"
+              placeholder="E-mail"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+              style={{ padding: 10, borderRadius: 8, border: "1px solid #3f3f46", background: "#09090b", color: "#fff" }}
+          />
+          <input
+              type="password"
+              placeholder="Mot de passe"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+              style={{ padding: 10, borderRadius: 8, border: "1px solid #3f3f46", background: "#09090b", color: "#fff" }}
+          />
+
+          {error && <div style={{ color: "#f87171", fontSize: 13 }}>{error}</div>}
+
+          <button type="submit" disabled={loading} style={{ padding: 10, borderRadius: 8, border: "none", background: "#3b82f6", color: "#fff", fontWeight: 600, cursor: "pointer" }}>
+            {loading ? "Connexion..." : "Se connecter"}
+          </button>
+        </form>
+      </div>
+  );
+}
+
+function StudioHub() {
+  const { user, logout } = useAuth();
+  const [activeEditor, setActiveEditor] = useState<EditorMode>(null);
+
+  const displayName = `${user?.firstName ?? ""} ${user?.lastName ?? ""}`.trim() || user?.email;
+
+  if (activeEditor) {
+    return (
+        <div style={{ height: "100vh", display: "flex", flexDirection: "column", background: "#09090b", color: "#fff", fontFamily: "sans-serif" }}>
+          <header style={{ height: 48, padding: "0 16px", borderBottom: "1px solid #27272a", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+              <button onClick={() => setActiveEditor(null)} style={{ padding: "4px 10px", borderRadius: 6, background: "#27272a", color: "#fff", border: "none", cursor: "pointer" }}>
+                ← Retour
+              </button>
+              <strong>{activeEditor === "uml" ? "Studio UML" : "Studio MCD"}</strong>
+            </div>
+            <span style={{ fontSize: 13, color: "#a1a1aa" }}>{displayName}</span>
+          </header>
+
+          <main style={{ flex: 1, overflow: "hidden" }}>
+            {activeEditor === "mcd" ? (
+                <McdEditor />
+            ) : (
+                <div style={{ height: "100%", display: "grid", placeItems: "center", color: "#71717a" }}>
+                  Canvas UML prêt à être implémenté
+                </div>
+            )}
+          </main>
+        </div>
+    );
+  }
+
+  return (
+      <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", background: "#09090b", color: "#fff", fontFamily: "sans-serif" }}>
+        <header style={{ padding: "16px 24px", borderBottom: "1px solid #27272a", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <strong>Positron Studio</strong>
+          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <span style={{ fontSize: 14, color: "#a1a1aa" }}>{displayName}</span>
+            <button onClick={logout} style={{ padding: "6px 12px", borderRadius: 6, background: "#27272a", color: "#fff", border: "none", cursor: "pointer" }}>
+              Déconnexion
+            </button>
+          </div>
+        </header>
+
+        <main style={{ flex: 1, display: "grid", placeItems: "center" }}>
+          <div style={{ display: "flex", gap: 20 }}>
+            <button
+                onClick={() => setActiveEditor("uml")}
+                style={{ width: 240, height: 140, borderRadius: 12, border: "1px solid #27272a", background: "#18181b", color: "#fff", cursor: "pointer", display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", gap: 8 }}
+            >
+              <span style={{ fontSize: 18, fontWeight: 600 }}>Diagramme de classes UML</span>
+              <span style={{ fontSize: 12, color: "#a1a1aa" }}>Génération de code Java</span>
+            </button>
+
+            <button
+                onClick={() => setActiveEditor("mcd")}
+                style={{ width: 240, height: 140, borderRadius: 12, border: "1px solid #27272a", background: "#18181b", color: "#fff", cursor: "pointer", display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", gap: 8 }}
+            >
+              <span style={{ fontSize: 18, fontWeight: 600 }}>Modèle Conceptuel (MCD)</span>
+              <span style={{ fontSize: 12, color: "#a1a1aa" }}>Génération de script SQL</span>
+            </button>
+          </div>
+        </main>
+      </div>
+  );
+}
+
+function Root() {
+  const { isAuthenticated, loading } = useAuth();
+  if (loading) {
+    return <div style={{ minHeight: "100vh", display: "grid", placeItems: "center", background: "#09090b", color: "#fff" }}>Chargement...</div>;
+  }
+  return isAuthenticated ? <StudioHub /> : <LoginView />;
+}
+
+export default function App() {
+  return (
+      <AuthProvider>
+        <Root />
+      </AuthProvider>
+  );
+}

@@ -23,7 +23,7 @@ class ProjectController extends Controller
             'tasks.priority',
             'tasks.assignees.role',
             'tasks.etiquettes',
-            'resources.type',
+            'resources.types',
         ])
             ->where('pro_uuid', $uuid)
             ->firstOrFail();

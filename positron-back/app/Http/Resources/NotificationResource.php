@@ -17,7 +17,7 @@ class NotificationResource extends JsonResource
             'created_at' => $this->not_created_at,
             'message'   => $this->buildMessage(),
 
-            'type' => [
+            'types' => [
                 'id'    => $this->not_type_id,
                 'label' => $this->type?->rtn_label,
             ],

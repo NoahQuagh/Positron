@@ -9,8 +9,7 @@ use App\Http\Resources\TaskResource;
 use App\Http\Resources\UserResource;
 use App\Models\User;
 use App\Services\UserDashboardService;
-use Illuminate\Support\Facades\DB;
-use Carbon\Carbon;
+use Illuminate\Http\Request;
 
 class UserController extends Controller
 {
@@ -25,14 +24,13 @@ class UserController extends Controller
 
         return response()->json([
             'success' => true,
-            'data' => [
-                new UserResource($user)
-            ]
+            'data' => new UserResource($user)
         ], 200);
     }
-    public function dashboard(int $id, UserDashboardService $dashboardService)
+
+    public function dashboard(Request $request, UserDashboardService $dashboardService)
     {
-        $user = User::findOrFail($id);
+        $user = $request->user();
 
         return response()->json([
             'success' => true,
@@ -42,9 +40,9 @@ class UserController extends Controller
         ], 200);
     }
 
-    public function contributions(int $id)
+    public function contributions(Request $request)
     {
-        $user = User::findOrFail($id);
+        $user = $request->user();
 
         return response()->json([
             'success' => true,
@@ -54,9 +52,9 @@ class UserController extends Controller
         ], 200);
     }
 
-    public function projects(int $id)
+    public function projects(Request $request)
     {
-        $user = User::findOrFail($id);
+        $user = $request->user();
 
         return response()->json([
             'success' => true,
@@ -66,9 +64,9 @@ class UserController extends Controller
         ], 200);
     }
 
-    public function tasks(int $id)
+    public function tasks(Request $request)
     {
-        $user = User::findOrFail($id);
+        $user = $request->user();
 
         return response()->json([
             'success' => true,
@@ -78,9 +76,9 @@ class UserController extends Controller
         ], 200);
     }
 
-    public function notifications(int $id)
+    public function notifications(Request $request)
     {
-        $user = User::findOrFail($id);
+        $user = $request->user();
 
         return response()->json([
             'success' => true,
@@ -90,16 +88,9 @@ class UserController extends Controller
         ], 200);
     }
 
-    public function destroy(int $id)
+    public function destroy(Request $request)
     {
-        $user = User::findOrFail($id);
-
-        if (auth()->id() !== $user->use_id) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Accès refusé.'
-            ], 403);
-        }
+        $user = $request->user();
 
         $user->archiveAccount();
         $user->tokens()->delete();
@@ -110,4 +101,3 @@ class UserController extends Controller
         ], 200);
     }
 }
-

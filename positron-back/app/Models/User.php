@@ -111,7 +111,7 @@ class User extends Authenticatable
                 'sender.role',
                 'recipient.role',
                 'recipient.preferences.langueRef',
-                'type',
+                'types',
                 'objectType',
             ])
             ->orderByDesc('not_created_at')

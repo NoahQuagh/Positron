@@ -1,27 +1,52 @@
-import React, { createContext, useContext, useState, useEffect } from "react";
-import { apiFetch } from "../api/client.ts";
+import { createContext, useContext, useState, useEffect, type ReactNode } from "react";
+import { apiFetch } from "../api/client";
 
-const AuthContext = createContext(null);
+export interface User {
+    id: number;
+    firstName?: string;
+    lastName?: string;
+    email: string;
+    avatarFileName?: string;
+    role?: {
+        id: number;
+        label: string;
+    };
+}
 
-export function AuthProvider({ children }) {
-    const [user, setUser] = useState(null);
-    const [loading, setLoading] = useState(true);
+interface AuthContextType {
+    user: User | null;
+    isAuthenticated: boolean;
+    loading: boolean;
+    login: (userData: User | { user: User }, token: string) => void;
+    logout: () => Promise<void>;
+}
+
+const AuthContext = createContext<AuthContextType | null>(null);
+
+const extractUser = (payload: unknown): User | null => {
+    if (!payload || typeof payload !== "object") return null;
+    const obj = payload as Record<string, unknown>;
+    if (obj.user && typeof obj.user === "object") return obj.user as User;
+    if (Array.isArray(payload)) return (payload[0] as User) || null;
+    return payload as User;
+};
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+    const [user, setUser] = useState<User | null>(null);
+    const [loading, setLoading] = useState<boolean>(true);
 
     useEffect(() => {
         async function initAuth() {
-            // 1. Récupération SSO si un token est passé en paramètre d'URL depuis Positron Project
             const params = new URLSearchParams(window.location.search);
             const ssoToken = params.get("token");
 
             if (ssoToken) {
                 localStorage.setItem("positron_token", ssoToken);
-                // Nettoie l'URL pour ne pas laisser le token visible
                 params.delete("token");
                 const cleanUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ""}`;
                 window.history.replaceState({}, "", cleanUrl);
             }
 
-            // 2. Vérification auprès de Laravel (/api/me)
             const token = localStorage.getItem("positron_token");
             if (!token) {
                 setLoading(false);
@@ -29,8 +54,8 @@ export function AuthProvider({ children }) {
             }
 
             try {
-                const res = await apiFetch("/me");
-                const userObj = res.data?.user ?? res.data;
+                const res = await apiFetch<{ user?: User } | User>("/me");
+                const userObj = extractUser(res.data);
 
                 if (res.success && userObj) {
                     setUser(userObj);
@@ -47,9 +72,9 @@ export function AuthProvider({ children }) {
         initAuth();
     }, []);
 
-    const login = (userData, token) => {
+    const login = (userData: User | { user: User }, token: string) => {
         if (token) localStorage.setItem("positron_token", token);
-        setUser(userData?.user ?? userData);
+        setUser(extractUser(userData));
     };
 
     const logout = async () => {
@@ -68,4 +93,8 @@ export function AuthProvider({ children }) {
     );
 }
 
-export const useAuth = () => useContext(AuthContext);
+export function useAuth(): AuthContextType {
+    const ctx = useContext(AuthContext);
+    if (!ctx) throw new Error("useAuth doit être utilisé dans un AuthProvider");
+    return ctx;
+}

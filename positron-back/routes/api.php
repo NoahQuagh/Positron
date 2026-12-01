@@ -16,26 +16,27 @@ use Illuminate\Support\Facades\Route;
 
 Route::post('/login', [AuthController::class, 'login']);
 
-$authMiddleware = app()->isLocal()
+$authMiddleware = !app()->isLocal()
     ? [DevAutoLogin::class]
     : ['auth:sanctum'];
 
 Route::middleware($authMiddleware)->group(function () {
-    Route::post('/logout', [AuthController::class, 'logout']);
-    Route::get('/me', [AuthController::class, 'me']);//todo a retier
+    Route::get('/logout', [AuthController::class, 'logout']);
+    Route::get('/me', [AuthController::class, 'me']);
+
+    Route::get('/me/dashboard', [UserController::class, 'dashboard']);
+    Route::get('/me/projects', [UserController::class, 'projects']);
+    Route::get('/me/contributions', [UserController::class, 'contributions']);
+    Route::get('/me/tasks', [UserController::class, 'tasks']);
+    Route::get('/me/notifications', [UserController::class, 'notifications']);
+    Route::delete('/me', [UserController::class, 'destroy']);
+
+    Route::get('/users/{id}', [UserController::class, 'show']);
 
     Route::get('/projects/{uuid}', [ProjectController::class, 'show']);
-    Route::get('/users/{id}', [UserController::class, 'show']);
-    Route::get('/users/{id}/dashboard', [UserController::class, 'dashboard']);
     Route::get('/app/lang', [LangController::class, 'show']);
     Route::get('/app/theme', [ThemeController::class, 'show']);
     Route::get('/app/ressource', [RessourceController::class, 'show']);
-    Route::get('/users/{id}/contributions', [UserController::class, 'contributions']);
-    Route::get('/users/{id}/projects', [UserController::class, 'projects']);
-    Route::get('/users/{id}/tasks', [UserController::class, 'tasks']);
-    Route::get('/users/{id}/notifications', [UserController::class, 'notifications']);
-
-    Route::delete('/users/{id}', [UserController::class, 'destroy']);
     Route::delete('/projects/{uuid}', [ProjectController::class, 'destroy']);
 });
 
