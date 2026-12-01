@@ -33,6 +33,9 @@ ChartJS.register(
     Legend
 );
 
+//window.open(\http://localhost:5174/?token=${localStorage.getItem("positron_token")}`, "_blank")`)
+//partage de cookie entre les deux
+
 export function ProjectOverviewPage() {
     const { t } = useTranslation();
     const { projectId } = useParams();

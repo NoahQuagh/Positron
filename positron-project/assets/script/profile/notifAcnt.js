@@ -3,7 +3,7 @@ function bindNotificationForm() {
     if (!form) return;
 
     const saveBtn = form.querySelector('.profile-btn-save');
-    const checkboxes = form.querySelectorAll('input[type="checkbox"]');
+    const checkboxes = form.querySelectorAll('input[types="checkbox"]');
 
     const originalState = {};
     checkboxes.forEach(cb => {

@@ -111,7 +111,7 @@ function initProjectTasks(data) {
 
     const urlParams = new URLSearchParams(window.location.search);
     const searchQuery = urlParams.get('search');
-    const searchInput = document.getElementById('task-search-input') || document.querySelector('.nav-item input[type="text"]');
+    const searchInput = document.getElementById('task-search-input') || document.querySelector('.nav-item input[types="text"]');
 
     if (searchQuery) {
         currentSearchQuery = searchQuery;

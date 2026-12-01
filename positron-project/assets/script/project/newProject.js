@@ -38,7 +38,7 @@ function createProject(){}
 function addRessource() {
     const inputNameRes = document.getElementById('project-resource-name');
     const inputLinkRes = document.getElementById('project-resource-link');
-    const inputTypeRes = document.getElementById('project-resource-type');
+    const inputTypeRes = document.getElementById('project-resource-types');
     const ressourceList = document.getElementById('selected-ressource-list');
 
     const valueName = inputNameRes.value.trim();

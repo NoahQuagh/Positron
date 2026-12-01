@@ -15,6 +15,7 @@ import {NewProjectModal} from "@/components/modals/NewProjectModal.jsx";
 import {useAuth} from "@/context/AuthContext.jsx";
 import {AnimatedToastStack} from "@/components/motion/animated-toast-stack.jsx";
 import {useToast} from "@/components/ui/ToastNotification.jsx";
+import {apiFetch} from "@/api/client.js";
 
 export function MainLayout() {
     const { notify, showToast, updateToast } = useToast();
@@ -37,24 +38,21 @@ export function MainLayout() {
     });
 
     useEffect(() => {
-        fetch("/api/loader/loadProfile.php", { credentials: "include" })
-            .then((res) => {
-                if (!res.ok) throw new Error(`Erreur réseau: ${res.status}`);
-                return res.json();
-            })
+        apiFetch("/me")
             .then((res) => {
                 if (!res.success) throw new Error(res.message);
 
-                const fetchedUser = {
-                    name: `${res.data.prenom} ${res.data.nom}`,
-                    email: res.data.email,
-                    avatarUrl: res.data.avatar
-                };
+                const raw = res.data.user;
 
-                setData(fetchedUser);
-
+                setData(raw);
+                const fetchedUser={
+                    lastName:raw.lastName,
+                    firstName:raw.firstName,
+                    avatarFileName:raw.avatarFileName,
+                }
                 sessionStorage.setItem("together_user", JSON.stringify(fetchedUser));
             })
+            .catch((err) => console.error("Erreur chargement profil :", err));
     }, []);
 
     const ITEMS = [

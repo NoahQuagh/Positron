@@ -7,7 +7,7 @@ function handleSearchInput(event) {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-    const searchInput = document.querySelector('.nav-item input[type="text"]');
+    const searchInput = document.querySelector('.nav-item input[types="text"]');
     if (searchInput) {
         searchInput.addEventListener('input', handleSearchInput);
     }

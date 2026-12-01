@@ -1,4 +1,17 @@
 /* FORMAT DATE */
+
+const getValidLocale = (locale) => {
+    if (!locale || typeof locale !== 'string' || locale === 'formatDate') {
+        return 'fr-FR';
+    }
+    try {
+        Intl.DateTimeFormat.supportedLocalesOf([locale]);
+        return locale;
+    } catch {
+        return 'fr-FR';
+    }
+};
+
 export function formatDate(dateInput, t) {
     if (!dateInput) return '';
     const date = new Date(dateInput);
@@ -7,7 +20,7 @@ export function formatDate(dateInput, t) {
     const rawLocale = t ? t('formatDate') : 'fr-FR';
     const locale = (rawLocale && rawLocale !== 'formatDate') ? rawLocale : 'fr-FR';
 
-    return date.toLocaleDateString(locale, {
+    return date.toLocaleDateString(getValidLocale(locale), {
         day: 'numeric',
         month: 'short',
         year: 'numeric',
@@ -20,7 +33,7 @@ export function formatDateTime(dateInput, t) {
     if (isNaN(date.getTime())) return '';
 
     const locale = t ? t('formatDate') : 'fr-FR';
-    return date.toLocaleDateString(locale, {
+    return date.toLocaleDateString(getValidLocale(locale), {
         day: 'numeric',
         month: 'short',
         year: 'numeric',

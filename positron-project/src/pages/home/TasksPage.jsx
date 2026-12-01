@@ -1,17 +1,46 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from '../../context/LanguageContext';
-import { useToolbox } from '../../hooks/useToolbox';
 import './../../../assets/style/home/myTasks.css';
 import { LoadingSpinner } from "../../components/ui/LoadingSpinner.jsx";
 import { ErrorState } from "@/components/common/ErrorState.jsx";
 import { EmptyStateContainer } from "@/components/common/EmptyStateContainer.jsx";
 import { TasksCardUser } from "@/components/ui/TasksCardUser.jsx";
 import { SearchableSelect } from "@/components/ui/SearchableSelect.jsx";
+import { apiFetch } from "@/api/client.js";
+
+const mapTaskItem = (task) => {
+    const reporterUser = task?.reporter?.user ?? task?.reporter ?? {};
+    const reporterName = `${reporterUser.firstName ?? ''} ${reporterUser.lastName ?? ''}`.trim();
+
+    return {
+        ...task,
+        tas_id: task.id,
+        titre_tache: task.title,
+        titre: task.title,
+        desc: task.description,
+        projet_uuid: task.project?.uuid,
+        projet_nom: task.project?.name,
+        projet: task.project?.name,
+        statut: task.status?.label ?? '',
+        statut_id: task.status?.id,
+        prio: task.priority?.label ?? '',
+        prio_id: task.priority?.id,
+        date_debut: task.start_at,
+        date_fin: task.end_at,
+        deadline: task.end_at,
+        is_late: Boolean(task.isLate),
+        reporter_name: reporterName,
+        etiquettes: (task.tags ?? []).map((tag) => ({
+            id: tag.id,
+            label: tag.label,
+            couleur: tag.color,
+        })),
+    };
+};
 
 export function TasksPage() {
     const { t } = useTranslation();
-    const { formatDateTime } = useToolbox();
     const navigate = useNavigate();
 
     const [tasks, setTasks] = useState([]);
@@ -22,17 +51,13 @@ export function TasksPage() {
     const [prioFilter, setPrioFilter] = useState([]);
 
     useEffect(() => {
-        fetch('/api/loader/loadTasksUser.php', {
-            method: 'GET',
-            headers: { 'Accept': 'application/json' },
-            credentials: 'include'
-        })
-            .then((res) => res.json())
+        apiFetch('/me/tasks')
             .then((res) => {
                 if (!res.success) {
                     throw new Error(res.message);
                 }
-                setTasks(res.data || []);
+                const rawList = Array.isArray(res.data) ? res.data : (res.data?.tasks ?? []);
+                setTasks(rawList.map(mapTaskItem));
             })
             .catch((err) => {
                 console.error("Erreur chargement des tâches :", err);
@@ -70,14 +95,19 @@ export function TasksPage() {
     };
 
     const handleTaskClick = (task) => {
-        const searchParam = encodeURIComponent(task.titre_tache || '');
-        navigate(`/project/${task.projet_uuid}?tab=tasks&search=${searchParam}`);
+        const searchParam = encodeURIComponent(task.title || task.titre_tache || '');
+        navigate(`/project/${task.projet_uuid}?tab=tasks&search=${searchParam}`, {
+            state: {
+                from: { path: '/tasks', label: 'Mes tâches' },
+                projectName: task.projet_nom,
+            },
+        });
     };
 
     // Filtrage dynamique
     const filteredTasks = tasks.filter((task) => {
-        const taskStatut = normalizeStatut(task.statut || task.tas_statut_id || task.statut_id);
-        const taskPrio = normalizePrio(task.prio || task.tas_prio_id || task.prio_id);
+        const taskStatut = normalizeStatut(task.statut);
+        const taskPrio = normalizePrio(task.prio);
 
         const matchStatut = statutFilter.length === 0 || statutFilter.includes(taskStatut);
         const matchPrio = prioFilter.length === 0 || prioFilter.includes(taskPrio);
@@ -161,7 +191,7 @@ export function TasksPage() {
                 <ul className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 grid-rows-5">
                     {filteredTasks.map((task, index) => (
                         <TasksCardUser
-                            key={task.id || task.tas_id || index}
+                            key={task.id || index}
                             task={task}
                             onClickTask={() => handleTaskClick(task)}
                         />

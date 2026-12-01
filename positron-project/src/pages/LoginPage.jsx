@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { Blobatar } from "@blobatar/react";
 import { useGaze } from "@blobatar/react/gaze";
 import {sleepy, mad, idle, surprised, happy, thinking, wink, smug, sick, scared} from "blobatar/expression";
@@ -10,6 +10,7 @@ import './../../assets/style/login.css';
 import './../../assets/style/tools/logo.css';
 import { ShaderBackground } from "../components/motion/shader-background";
 import {useTranslation} from "../context/LanguageContext.jsx";
+import {apiFetch} from "@/api/client.js";
 
 
 export function LoginPage() {
@@ -48,9 +49,18 @@ export function LoginPage() {
         }
     };
 
-    setInterval(()=>{
-        randomExpression();
-    },10000);
+    useEffect(() => {
+        const expressions = [idle, thinking];
+        const interval = setInterval(() => {
+            setCurrentExpression((prev) => {
+                if (prev === sleepy) return prev;
+                const randomIndex = Math.floor(Math.random() * expressions.length);
+                return expressions[randomIndex];
+            });
+        }, 10000);
+
+        return () => clearInterval(interval);
+    }, []);
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -58,25 +68,26 @@ export function LoginPage() {
         setLoading(true);
 
         try {
-            const response = await fetch("/api/auth/loginUser.php", {
+            const res = await apiFetch("/login", {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ email, mot_de_passe: password }),
+                body: JSON.stringify({
+                    email,
+                    password,
+                }),
             });
 
-            const data = await response.json();
+            const token = res.data?.token ?? res.data?.access_token ?? res.token;
+            const userData = res.data?.user ?? res.user ?? res.data;
 
-            const appBaseUrl = import.meta.env.VITE_APP_BASE_URL || "";
-
-            if (data.success) {
-                login(data.user);
-                navigate("/dashboard");
-            }else {
-                setError(data.message || "Identifiants incorrects.");
+            if (res.success && token) {
+                login(userData, token);
+                navigate("/dashboard", { replace: true });
+            } else {
+                setError(res.message || "Token manquant dans la réponse du serveur.");
                 triggerErrorExpression();
             }
         } catch (err) {
-            setError("Erreur de connexion au serveur.");
+            setError(err.message || "Identifiants incorrects ou erreur serveur.");
             triggerErrorExpression();
         } finally {
             setLoading(false);
@@ -86,6 +97,16 @@ export function LoginPage() {
     const activeExpression = showPassword ? sleepy : currentExpression;
 
     //render
+    /*<div className="shader-container">
+                    <ShaderBackground
+                        variant="mesh-gradient"
+                        colors={["#098360", "#226db8", "#6a02a6", "#001a2c"]}
+                        distortion={0.6}
+                        swirl={0.5}
+                        speed={0.3}
+                        className="shader-canvas"
+                    />
+                </div>*/
     return (
         <div id={"loginMain"}>
             <div className="back-button">
@@ -95,16 +116,7 @@ export function LoginPage() {
             </div>
 
             <main className="auth-page">
-                <div className="shader-container">
-                    <ShaderBackground
-                        variant="mesh-gradient"
-                        colors={["#098360", "#226db8", "#6a02a6", "#001a2c"]}
-                        distortion={0.6}
-                        swirl={0.5}
-                        speed={0.3}
-                        className="shader-canvas"
-                    />
-                </div>
+
                 <aside className="auth-side">
                     <div className="auth-side-inner">
 

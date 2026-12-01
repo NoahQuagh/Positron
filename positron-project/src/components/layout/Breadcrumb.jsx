@@ -23,8 +23,7 @@ export function Breadcrumb({ user, projectName: propProjectName }) {
     const location = useLocation();
     const pathnames = location.pathname.split('/').filter((x) => x);
 
-    const rootLabel = user?.name || "User";
-    const cleanRootLabel = rootLabel.replace(/\s+/g, '');
+    const cleanRootLabel = user.firstName+user.lastName || "User";
 
     const isProjectRoute = pathnames[0] === 'project';
 

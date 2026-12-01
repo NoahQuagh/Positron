@@ -1,6 +1,14 @@
 import React, { createContext, useContext, useState, useEffect } from "react";
+import { apiFetch } from "../api/client";
 
 const AuthContext = createContext(null);
+
+const extractUser = (payload) => {
+    if (!payload) return null;
+    if (payload.user) return payload.user;
+    if (Array.isArray(payload)) return payload[0] || null;
+    return payload;
+};
 
 export function AuthProvider({ children }) {
     const [user, setUser] = useState(null);
@@ -8,19 +16,25 @@ export function AuthProvider({ children }) {
 
     useEffect(() => {
         async function checkAuth() {
-            try {
-                const response = await fetch("/api/auth/me.php", {
-                    credentials: "include",
-                });
-                const data = await response.json();
+            const token = localStorage.getItem("positron_token");
+            if (!token) {
+                setLoading(false);
+                return;
+            }
 
-                if (data.success && data.user) {
-                    setUser(data.user);
+            try {
+                const res = await apiFetch("/me");
+                const userObj = extractUser(res.data ?? res);
+
+                if (res.success && userObj) {
+                    setUser(userObj);
                 } else {
+                    localStorage.removeItem("positron_token");
                     setUser(null);
                 }
             } catch (err) {
-                console.log(err)
+                console.error("Échec checkAuth (/me) :", err);
+                localStorage.removeItem("positron_token");
                 setUser(null);
             } finally {
                 setLoading(false);
@@ -30,20 +44,24 @@ export function AuthProvider({ children }) {
         checkAuth();
     }, []);
 
-    //connexion réussie
-    const login = (userData) => {
-        setUser(userData);
+    const login = (userData, token) => {
+        if (token) {
+            localStorage.setItem("positron_token", token);
+        } else {
+            console.warn("Aucun token reçu lors du login !", userData);
+        }
+        setUser(extractUser(userData));
     };
 
-    //  déconnexion
     const logout = async () => {
         try {
-            await fetch("/api/auth/logout.php", { credentials: "include" });
+            await apiFetch("/logout", { method: "POST" });
         } catch (err) {
-            console.error(err);//TODO TMP
+            console.error(err);
         } finally {
-            setUser(null);
+            localStorage.removeItem("positron_token");
             sessionStorage.removeItem("together_user");
+            setUser(null);
         }
     };
 

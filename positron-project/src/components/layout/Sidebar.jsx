@@ -87,17 +87,17 @@ export function Sidebar({ title = "Together", sections = [], user: userProp }) {
             </AnimatedSidebarContent>
 
             <AnimatedSidebarFooter className="sb-footer">
-                <Link className="sb-user-card group-data-[state=collapsed]/sidebar:justify-center" to={`/${currentUser.name.replace(' ','')}`}>
+                <Link className="sb-user-card group-data-[state=collapsed]/sidebar:justify-center" to={`/${currentUser.firstName+currentUser.lastName}`}>
                     <CustomAvatar
                         size="md"
                         variant="blue"
-                        src={currentUser.avatarUrl}
-                        name={currentUser.name}
+                        src={currentUser.avatarFileName}
+                        name={currentUser.firstName+currentUser.lastName}
                     />
 
                     <div className="sb-user-info group-data-[state=collapsed]/sidebar:hidden flex-1 min-w-0">
                         <span className="sb-user-name truncate">
-                            {currentUser.name}
+                            {currentUser.firstName+currentUser.lastName}
                         </span>
                         <span className="sb-user-email truncate">
                             {currentUser.email}

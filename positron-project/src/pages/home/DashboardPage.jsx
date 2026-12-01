@@ -8,6 +8,7 @@ import './../../../assets/style/home/dashBoard.css';
 import {useToolbox} from "../../hooks/useToolbox.js";
 import { useTranslation } from '../../context/LanguageContext';
 import {ErrorState} from "@/components/common/ErrorState.jsx";
+import {apiFetch} from "@/api/client.js";
 
 export function DashboardPage() {
     const [data, setData] = useState(null);
@@ -18,11 +19,7 @@ export function DashboardPage() {
     const { t } = useTranslation();
 
     useEffect(() => {
-        fetch("/api/loader/loadDashBoardData.php", { credentials: "include" })
-            .then((res) => {
-                if (!res.ok) throw new Error("Erreur réseau");
-                return res.json();
-            })
+        apiFetch("/me/dashboard")
             .then((res) => {
                 if (!res.success) throw new Error(res.message);
                 setData(res.data);
@@ -62,42 +59,42 @@ export function DashboardPage() {
                         <KpiCard
                             icon="ti ti-checklist"
                             colorClass="dash-kpi-icon--blue"
-                            value={data.tasks_today?.length || 0}
+                            value={data.dashboard.tasks.today.length || 0}
                             label={t('tasks to do')}
                             statLabel={"Tâches moyenne à faire"}
-                            stat={`${data.stat_nb_faire ?? 0} /sem`}
+                            stat={`${data.dashboard.stats.nbTaskToDo} /sem`}
                         />
                         <KpiCard
                             icon="ti ti-circle-dashed"
                             colorClass="dash-kpi-icon--yellow"
-                            value={data.tasks_today_progress || 0}
+                            value={data.dashboard.tasks.progress || 0}
                             label={t('task in progress')}
                             statLabel={"Tâches moyenne en cours"}
-                            stat={`${data.stat_nb_en_cour ?? 0} /sem`}
+                            stat={`${data.dashboard.stats.nbTaskInProgress} /sem`}
                         />
                         <KpiCard
                             icon="ti ti-alert-triangle"
                             colorClass="dash-kpi-icon--red"
-                            value={data.tasks_late?.length || 0}
+                            value={data.dashboard.tasks.late.length || 0}
                             label={t('overdue tasks')}
                             statLabel={"Taux de retard"}
-                            stat={`${data.stat_nb_retard ?? 0}%`}
+                            stat={`${data.dashboard.stats.nbTaskLate ?? 0}%`}
                         />
                         <KpiCard
                             icon="ti ti-circle-check"
                             colorClass="dash-kpi-icon--green"
-                            value={data.nb_done_month || 0}
+                            value={data.dashboard.stats.nbTaskDoneByMouth || 0}
                             label={t('completed this month')}
                             statLabel={"Taux d'achèvement"}
-                            stat={`${data.taux_achevement ?? 0}%`}
+                            stat={`${data.dashboard.stats.completionRate ?? 0}%`}
                         />
                         <KpiCard
                             icon="ti ti-folder"
                             colorClass="dash-kpi-icon--gray"
-                            value={data.project_on?.length || 0}
+                            value={data.dashboard.stats.nbProjectJoined || 0}
                             label={t('active projects')}
                             statLabel={"Nouveaux projets du mois"}
-                            stat={`+ ${data.stat_projet ?? 0}`}
+                            stat={`+ ${data.dashboard.stats.nbTaskDoneByMouth ?? 0}`}
                         />
                     </div>
 
@@ -106,23 +103,23 @@ export function DashboardPage() {
                             title={t('my tasks')}
                             icon="ti ti-checklist"
                             colorClass="bleu"
-                            count={data.tasks_today?.length}
+                            count={data.dashboard.tasks.today.length}
                             emptyMessage={t('no tasks assigned. It\'s officially coffee break time')}
                             emptyIcon="ti ti-coffee"
                         >
                             <ul className="dash-task-list">
-                                {data.tasks_today?.map((t, idx) => (
+                                {data.dashboard.tasks.today.map((t, idx) => (
                                     <li
                                         key={idx}
                                         className="dash-task-item"
-                                        onClick={() => navigate(`/project/${t.projet_uuid}?tab=tasks&search=${encodeURIComponent(t.tache)}`)}
+                                        onClick={() => navigate(`/project/${t.project_uuid}`)}
                                     >
                                         <div className="dash-task-top">
-                                            <span className="dash-task-titre">{t.tache}</span>
-                                            <span className={`badge ${prioriteBadge(t.priorite)}`}>{t.priorite}</span>
+                                            <span className="dash-task-titre">{t.task}</span>
+                                            <span className={`badge ${prioriteBadge(t.priority)}`}>{t.priority}</span>
                                         </div>
                                         <div className="dash-task-meta">
-                                            <span><i className="ti ti-folder" /> {t.projet}</span>
+                                            <span><i className="ti ti-folder" /> {t.project}</span>
                                             <span><i className="ti ti-calendar" /> {formatDate(t.deadline,t)}</span>
                                         </div>
                                     </li>
@@ -134,23 +131,23 @@ export function DashboardPage() {
                             title="En retard"
                             icon="ti ti-alert-triangle"
                             colorClass="rouge"
-                            count={data.tasks_late?.length}
+                            count={data.dashboard.tasks.late.length}
                             emptyMessage="Aucune tâche en retard."
                             emptyIcon="ti ti-confetti"
                         >
                             <ul className="dash-task-list">
-                                {data.tasks_late?.map((t, idx) => (
+                                {data.dashboard.tasks.late.map((t, idx) => (
                                     <li
                                         key={idx}
                                         className="dash-task-item dash-task-item--late"
-                                        onClick={() => navigate(`/project/${t.projet_uuid}?tab=tasks&search=${encodeURIComponent(t.tache)}`)}
+                                        onClick={() => navigate(`/project/${t.project_uuid}`)}
                                     >
                                         <div className="dash-task-top">
-                                            <span className="dash-task-titre">{t.tache}</span>
-                                            <span className={`badge ${prioriteBadge(t.priorite)}`}>{t.priorite}</span>
+                                            <span className="dash-task-titre">{t.task}</span>
+                                            <span className={`badge ${prioriteBadge(t.priority)}`}>{t.priority}</span>
                                         </div>
                                         <div className="dash-task-meta">
-                                            <span><i className="ti ti-folder" /> {t.projet}</span>
+                                            <span><i className="ti ti-folder" /> {t.project}</span>
                                             <span className="dash-late-date"><i className="ti ti-clock" /> Deadline : {formatDate(t.deadline)}</span>
                                         </div>
                                     </li>
@@ -162,17 +159,17 @@ export function DashboardPage() {
                             title="Sprints en cours"
                             icon="ti ti-run"
                             colorClass="gris"
-                            count={data.sprint?.length}
+                            count={data.dashboard.sprint.length}
                             emptyMessage="Aucun sprint actif pour le moment."
                         >
                             <ul className="dash-sprint-list">
-                                {data.sprint?.map((s, idx) => (
+                                {data.dashboard.sprint.map((s, idx) => (
                                     <li key={idx} className="dash-sprint-item">
                                         <div className="dash-sprint-top">
                                             <span className="dash-sprint-nom">{s.sprint}</span>
                                         </div>
                                         <div className="dash-task-meta">
-                                            <span><i className="ti ti-folder" /> {s.projet}</span>
+                                            <span><i className="ti ti-folder" /> {s.project}</span>
                                             <span><i className="ti ti-calendar" /> Fin : {formatDate(s.deadline)}</span>
                                         </div>
                                     </li>
@@ -184,13 +181,13 @@ export function DashboardPage() {
                             title="Projets actifs"
                             icon="ti ti-folders"
                             colorClass="jaune"
-                            count={data.project_on?.length}
+                            count={data.dashboard.activeProject.length}
                             emptyMessage="Vous ne participez à aucun projet actif."
                         >
                             <ul className="dash-project-list">
-                                {data.project_on?.map((p, idx) => (
-                                    <li key={idx} className="dash-project-item" onClick={() => navigate(`/project/${p.projet_uuid}`)}>
-                                        <span className="dash-project-nom">{p.nom}</span>
+                                {data.dashboard.activeProject.map((p, idx) => (
+                                    <li key={idx} className="dash-project-item" onClick={() => navigate(`/project/${p.project_uuid}`)}>
+                                        <span className="dash-project-nom">{p.name}</span>
                                         <span className="badge badge-blue">{p.role}</span>
                                     </li>
                                 ))}
@@ -201,19 +198,19 @@ export function DashboardPage() {
                             title="Activité récente"
                             icon="ti ti-activity"
                             colorClass="vert"
-                            count={data.activity_project?.length}
+                            count={data.dashboard.activityInProject.length}
                             emptyMessage="Aucune activité récente sur vos projets."
                             isFull
                         >
                             <ul className="dash-activity-list">
-                                {data.activity_project?.map((a, idx) => (
+                                {data.dashboard.activityInProject.map((a, idx) => (
                                     <li key={idx} className="dash-activity-item" onClick={() => navigate(`/project/${a.uuid}`)}>
                                         <span className="dash-activity-dot" />
                                         <div className="dash-activity-content">
-                                            <span className="dash-activity-desc">{a.description_log}</span>
+                                            <span className="dash-activity-desc">{a.description}</span>
                                             <div className="dash-task-meta">
-                                                <span><i className="ti ti-folder" /> {a.projet}</span>
-                                                <span><i className="ti ti-clock" /> {formatDate(a.cree_le)}</span>
+                                                <span><i className="ti ti-folder" /> {a.project}</span>
+                                                <span><i className="ti ti-clock" /> {formatDate(a.created_at)}</span>
                                             </div>
                                         </div>
                                     </li>

@@ -1,7 +1,7 @@
 /**
  * Affiche une notification Toast.
  * @param {string} titre - Le titre du toast
- * @param {'success' | 'error' | 'warning' | 'info' | 'neutral'} [type='info'] - Le type de notification
+ * @param {'success' | 'error' | 'warning' | 'info' | 'neutral'} [type='info'] - Le types de notification
  * @param {string} [desc=''] - La description optionnelle
  */
 function showToast(titre, type = 'info', desc = '') {
