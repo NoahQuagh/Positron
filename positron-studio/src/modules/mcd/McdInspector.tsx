@@ -3,57 +3,84 @@ import type {
     McdEntity,
     McdAssociation,
     McdInheritance,
+    McdCifConstraint,
+    McdCommentNote,
     McdAttribute,
     Cardinality,
-    SqlAttributeType,
+    SqlBaseType,
     InheritanceConstraint,
     InheritanceStrategy,
+    CifKind,
 } from "../../types/mcd";
+import { formatAttributeSqlType } from "./sqlGenerator";
 
-const SQL_TYPES: SqlAttributeType[] = [
+const BASE_SQL_TYPES: SqlBaseType[] = [
     "INT",
     "BIGINT",
-    "VARCHAR(255)",
+    "SMALLINT",
+    "VARCHAR",
+    "CHAR",
     "TEXT",
     "BOOLEAN",
     "DATE",
     "DATETIME",
-    "DECIMAL(10,2)",
+    "TIMESTAMP",
+    "DECIMAL",
+    "FLOAT",
 ];
 
-const NUMERIC_TYPES: SqlAttributeType[] = ["INT", "BIGINT", "DECIMAL(10,2)"];
-const INTEGER_TYPES: SqlAttributeType[] = ["INT", "BIGINT"];
+const NUMERIC_BASES: SqlBaseType[] = ["INT", "BIGINT", "SMALLINT", "DECIMAL", "FLOAT"];
+const INTEGER_BASES: SqlBaseType[] = ["INT", "BIGINT", "SMALLINT"];
+const LENGTH_BASES: SqlBaseType[] = ["VARCHAR", "CHAR"];
+const PRECISION_BASES: SqlBaseType[] = ["DECIMAL", "FLOAT"];
 
 const CARDINALITIES: Cardinality[] = ["0,1", "1,1", "0,n", "1,n"];
 
+const COMMENT_COLORS = ["#eab308", "#38bdf8", "#a855f7", "#22c55e", "#f43f5e"];
+
 const uid = () => Math.random().toString(36).slice(2, 9);
+
+const extractBaseType = (fullType: string): SqlBaseType => {
+    const base = fullType.split("(")[0].trim().toUpperCase() as SqlBaseType;
+    return BASE_SQL_TYPES.includes(base) ? base : "VARCHAR";
+};
 
 interface McdInspectorProps {
     entities: McdEntity[];
+    associations: McdAssociation[];
     selectedEntity: McdEntity | null;
     selectedAssoc: McdAssociation | null;
     selectedInheritance: McdInheritance | null;
+    selectedCif: McdCifConstraint | null;
+    selectedComment: McdCommentNote | null;
     onUpdateEntity: (id: string, updater: (e: McdEntity) => McdEntity) => void;
     onUpdateAssociation: (id: string, updater: (a: McdAssociation) => McdAssociation) => void;
     onUpdateInheritance: (id: string, updater: (i: McdInheritance) => McdInheritance) => void;
+    onUpdateCif: (id: string, updater: (c: McdCifConstraint) => McdCifConstraint) => void;
+    onUpdateComment: (id: string, updater: (c: McdCommentNote) => McdCommentNote) => void;
 }
 
 export function McdInspector({
                                  entities,
+                                 associations,
                                  selectedEntity,
                                  selectedAssoc,
                                  selectedInheritance,
+                                 selectedCif,
+                                 selectedComment,
                                  onUpdateEntity,
                                  onUpdateAssociation,
                                  onUpdateInheritance,
+                                 onUpdateCif,
+                                 onUpdateComment,
                              }: McdInspectorProps) {
     const [openOptionsAttrId, setOpenOptionsAttrId] = useState<string | null>(null);
 
-    if (!selectedEntity && !selectedAssoc && !selectedInheritance) {
+    if (!selectedEntity && !selectedAssoc && !selectedInheritance && !selectedCif && !selectedComment) {
         return (
             <div style={{ flex: 1, padding: 16 }}>
                 <p style={{ color: "#71717a", fontSize: 13, lineHeight: 1.5, margin: 0 }}>
-                    Cliquez sur une entité, une association ou un héritage sur le canvas pour modifier ses propriétés.
+                    Cliquez sur une entité, une association, un héritage, une contrainte CIF ou un commentaire sur le canvas pour modifier ses propriétés.
                 </p>
             </div>
         );
@@ -69,6 +96,7 @@ export function McdInspector({
 
     return (
         <div style={{ flex: 1, padding: 14, overflowY: "auto", display: "flex", flexDirection: "column", gap: 16 }}>
+            {/* ======================== ENTITÉ ======================== */}
             {selectedEntity && (
                 <>
                     <div style={sectionCardStyle}>
@@ -110,6 +138,7 @@ export function McdInspector({
                                                 name: `champ_${ent.attributes.length + 1}`,
                                                 alias: "",
                                                 type: "VARCHAR(255)",
+                                                length: 255,
                                                 isPrimaryKey: false,
                                                 isNullable: true,
                                                 isUnique: false,
@@ -129,13 +158,20 @@ export function McdInspector({
 
                         {selectedEntity.attributes.map((attr) => {
                             const isOptionsOpen = openOptionsAttrId === attr.id;
-                            const isNumeric = NUMERIC_TYPES.includes(attr.type);
-                            const isInteger = INTEGER_TYPES.includes(attr.type);
+                            const baseType = extractBaseType(attr.type);
+                            const isNumeric = NUMERIC_BASES.includes(baseType);
+                            const isInteger = INTEGER_BASES.includes(baseType);
+                            const hasLength = LENGTH_BASES.includes(baseType);
+                            const hasPrecision = PRECISION_BASES.includes(baseType);
 
-                            const hasAdvancedOptions = Boolean(
-                                attr.isUnique ||
-                                attr.isAutoIncrement ||
-                                attr.isUnsigned ||
+                            const currentLength =
+                                attr.length ?? (Number(attr.type.match(/\((\d+)\)/)?.[1]) || 255);
+                            const currentPrecision =
+                                attr.precision ?? (Number(attr.type.match(/\((\d+)/)?.[1]) || 10);
+                            const currentScale =
+                                attr.scale ?? (Number(attr.type.match(/,\s*(\d+)\)/)?.[1]) || 2);
+
+                            const hasExtraTextOptions = Boolean(
                                 (attr.defaultValue && attr.defaultValue.trim() !== "") ||
                                 (attr.checkExpression && attr.checkExpression.trim() !== "")
                             );
@@ -147,7 +183,7 @@ export function McdInspector({
                                         padding: 10,
                                         borderRadius: 8,
                                         background: "#18181b",
-                                        border: `1px solid #27272a`,
+                                        border: `1px solid ${attr.isPrimaryKey ? "rgba(37, 99, 235, 0.45)" : "#27272a"}`,
                                         display: "flex",
                                         flexDirection: "column",
                                         gap: 8,
@@ -182,17 +218,32 @@ export function McdInspector({
                                         </button>
                                     </div>
 
+                                    {/* Sélecteur de type + Longueur / Précision */}
                                     <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
                                         <select
-                                            title="Type"
-                                            value={attr.type}
+                                            title="Type SQL"
+                                            value={baseType}
                                             onChange={(e) => {
-                                                const nextType = e.target.value as SqlAttributeType;
+                                                const nextBase = e.target.value as SqlBaseType;
+                                                const nextLength = LENGTH_BASES.includes(nextBase) ? (attr.length ?? 255) : undefined;
+                                                const nextPrecision = PRECISION_BASES.includes(nextBase) ? (attr.precision ?? 10) : undefined;
+                                                const nextScale = PRECISION_BASES.includes(nextBase) ? (attr.scale ?? 2) : undefined;
+
+                                                const formatted = formatAttributeSqlType({
+                                                    type: nextBase,
+                                                    length: nextLength,
+                                                    precision: nextPrecision,
+                                                    scale: nextScale,
+                                                });
+
                                                 updateEntityAttr(attr.id, (a) => ({
                                                     ...a,
-                                                    type: nextType,
-                                                    isAutoIncrement: INTEGER_TYPES.includes(nextType) ? a.isAutoIncrement : false,
-                                                    isUnsigned: NUMERIC_TYPES.includes(nextType) ? a.isUnsigned : false,
+                                                    type: formatted,
+                                                    length: nextLength,
+                                                    precision: nextPrecision,
+                                                    scale: nextScale,
+                                                    isAutoIncrement: INTEGER_BASES.includes(nextBase) ? a.isAutoIncrement : false,
+                                                    isUnsigned: NUMERIC_BASES.includes(nextBase) ? a.isUnsigned : false,
                                                 }));
                                             }}
                                             style={{
@@ -204,14 +255,97 @@ export function McdInspector({
                                                 fontFamily: "monospace",
                                             }}
                                         >
-                                            {SQL_TYPES.map((t) => (
+                                            {BASE_SQL_TYPES.map((t) => (
                                                 <option key={t} value={t}>
                                                     {t}
                                                 </option>
                                             ))}
                                         </select>
 
+                                        {hasLength && (
+                                            <input
+                                                type="number"
+                                                min={1}
+                                                max={65535}
+                                                title="Longueur (ex: 255)"
+                                                placeholder="Long."
+                                                value={currentLength}
+                                                onChange={(e) => {
+                                                    const len = Math.max(1, Number(e.target.value) || 1);
+                                                    updateEntityAttr(attr.id, (a) => ({
+                                                        ...a,
+                                                        length: len,
+                                                        type: `${baseType}(${len})`,
+                                                    }));
+                                                }}
+                                                style={{
+                                                    ...inputStyle,
+                                                    width: 72,
+                                                    padding: "5px 6px",
+                                                    fontSize: 12,
+                                                    fontFamily: "monospace",
+                                                    textAlign: "center",
+                                                }}
+                                            />
+                                        )}
+
+                                        {hasPrecision && (
+                                            <>
+                                                <input
+                                                    type="number"
+                                                    min={1}
+                                                    max={65}
+                                                    title="Précision totale (ex: 10)"
+                                                    placeholder="Préc."
+                                                    value={currentPrecision}
+                                                    onChange={(e) => {
+                                                        const prec = Math.max(1, Number(e.target.value) || 1);
+                                                        updateEntityAttr(attr.id, (a) => ({
+                                                            ...a,
+                                                            precision: prec,
+                                                            scale: currentScale,
+                                                            type: `${baseType}(${prec},${currentScale})`,
+                                                        }));
+                                                    }}
+                                                    style={{
+                                                        ...inputStyle,
+                                                        width: 54,
+                                                        padding: "5px 4px",
+                                                        fontSize: 12,
+                                                        fontFamily: "monospace",
+                                                        textAlign: "center",
+                                                    }}
+                                                />
+                                                <input
+                                                    type="number"
+                                                    min={0}
+                                                    max={30}
+                                                    title="Décimales / Échelle (ex: 2)"
+                                                    placeholder="Déc."
+                                                    value={currentScale}
+                                                    onChange={(e) => {
+                                                        const sc = Math.max(0, Number(e.target.value) || 0);
+                                                        updateEntityAttr(attr.id, (a) => ({
+                                                            ...a,
+                                                            precision: currentPrecision,
+                                                            scale: sc,
+                                                            type: `${baseType}(${currentPrecision},${sc})`,
+                                                        }));
+                                                    }}
+                                                    style={{
+                                                        ...inputStyle,
+                                                        width: 50,
+                                                        padding: "5px 4px",
+                                                        fontSize: 12,
+                                                        fontFamily: "monospace",
+                                                        textAlign: "center",
+                                                    }}
+                                                />
+                                            </>
+                                        )}
                                     </div>
+
+                                    {/* Barre d'options rapides */}
                                     <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
                                         {/* Bouton PK */}
                                         <button
@@ -224,13 +358,13 @@ export function McdInspector({
                                                         ...a,
                                                         isPrimaryKey: nextPk,
                                                         isNullable: nextPk ? false : a.isNullable,
-                                                        isUnique: nextPk ? false : a.isUnique,
+                                                        isUnique: nextPk ? true : a.isUnique,
                                                     };
                                                 })
                                             }
                                             style={toggleChipStyle(attr.isPrimaryKey, "#2563eb")}
                                         >
-                                            <i className="ti ti-key" aria-label={"hidden"}></i>
+                                            <i className="ti ti-key" aria-hidden="true"></i>
                                         </button>
 
                                         {/* Bouton NN (NOT NULL) */}
@@ -246,90 +380,107 @@ export function McdInspector({
                                             }
                                             style={{
                                                 ...toggleChipStyle(!attr.isNullable, "#d97706"),
-                                                opacity: attr.isPrimaryKey ? 0.65 : 1,
+                                                opacity: attr.isPrimaryKey ? 0.55 : 1,
                                                 cursor: attr.isPrimaryKey ? "not-allowed" : "pointer",
                                             }}
                                         >
-                                            <i className="ti ti-forbid-2" aria-label={"hidden"}></i>
+                                            <i className="ti ti-circle-off" aria-hidden="true"></i>
                                         </button>
 
-                                        {/* Bouton UQ (Unique) */}
+                                        {/* Bouton UQ (Unique) — actif & verrouillé si PK */}
                                         <button
                                             type="button"
-                                            title="Unique (UQ)"
+                                            title="Unique (UNIQUE)"
                                             disabled={attr.isPrimaryKey}
-                                            onClick={() => updateEntityAttr(attr.id, (a) => ({
-                                                ...a, isUnique: !a.isUnique })
-                                            )}
+                                            onClick={() =>
+                                                updateEntityAttr(attr.id, (a) => ({
+                                                    ...a,
+                                                    isUnique: !a.isUnique,
+                                                }))
+                                            }
                                             style={{
-                                                ...toggleChipStyle(!attr.isUnique, "#d97706"),
-                                                opacity: attr.isPrimaryKey ? 0.65 : 1,
+                                                ...toggleChipStyle(attr.isPrimaryKey || Boolean(attr.isUnique), "#0891b2"),
+                                                opacity: attr.isPrimaryKey ? 0.55 : 1,
                                                 cursor: attr.isPrimaryKey ? "not-allowed" : "pointer",
                                             }}
                                         >
-                                            <i className="ti ti-diamond" aria-label={"hidden"}></i>
+                                            <i className="ti ti-diamond" aria-hidden="true"></i>
                                         </button>
 
+                                        {/* Bouton Auto-incrément */}
                                         <button
                                             type="button"
                                             disabled={!isInteger}
-                                            title={!isInteger ? "Disponible uniquement pour INT / BIGINT" : "AUTO_INCREMENT / SERIAL"}
+                                            title={!isInteger ? "Disponible uniquement pour INT / BIGINT / SMALLINT" : "Auto-incrément (AUTO_INCREMENT / SERIAL)"}
                                             onClick={() =>
                                                 updateEntityAttr(attr.id, (a) => ({ ...a, isAutoIncrement: !a.isAutoIncrement }))
                                             }
                                             style={{
-                                                ...toggleChipStyle(!attr.isAutoIncrement, "#d97706"),
-                                                opacity: isInteger ? 1 : 0.4,
+                                                ...toggleChipStyle(Boolean(attr.isAutoIncrement), "#16a34a"),
+                                                opacity: isInteger ? 1 : 0.35,
                                                 cursor: isInteger ? "pointer" : "not-allowed",
                                             }}
                                         >
-                                            <i className="ti ti-sort-ascending-numbers"></i>
+                                            <i className="ti ti-sort-ascending-numbers" aria-hidden="true"></i>
                                         </button>
 
+                                        {/* Bouton Unsigned */}
                                         <button
                                             type="button"
                                             disabled={!isNumeric}
-                                            title={!isNumeric ? "Disponible uniquement pour les types numériques" : "UNSIGNED"}
+                                            title={!isNumeric ? "Disponible uniquement pour les types numériques" : "Non signé (UNSIGNED)"}
                                             onClick={() =>
                                                 updateEntityAttr(attr.id, (a) => ({ ...a, isUnsigned: !a.isUnsigned }))
                                             }
                                             style={{
-                                                ...toggleChipStyle(!attr.isUnsigned, "#d97706"),
-                                                opacity: isNumeric ? 1 : 0.4,
+                                                ...toggleChipStyle(Boolean(attr.isUnsigned), "#7c3aed"),
+                                                opacity: isNumeric ? 1 : 0.35,
                                                 cursor: isNumeric ? "pointer" : "not-allowed",
                                             }}
                                         >
-                                            <i className="ti ti-plus-minus"></i>
+                                            <i className="ti ti-plus-minus" aria-hidden="true"></i>
                                         </button>
 
-                                        {/* Bouton plus (Options supplémentaires) */}
+                                        {/* Bouton plus (DEFAULT / CHECK) */}
                                         <button
                                             type="button"
-                                            title="Contraintes et options SQL avancées"
+                                            title="Valeur par défaut et expression de vérification"
                                             onClick={() => setOpenOptionsAttrId(isOptionsOpen ? null : attr.id)}
                                             style={{
-                                                ...toggleChipStyle(isOptionsOpen || hasAdvancedOptions, "#27272a"),
+                                                ...toggleChipStyle(isOptionsOpen || hasExtraTextOptions, "#3f3f46"),
                                                 position: "relative",
-                                                letterSpacing: 1,
+                                                marginLeft: "auto",
                                             }}
                                         >
-                                            <i className="ti ti-dots" aria-label={"hidden"}></i>
+                                            <i className="ti ti-dots" aria-hidden="true"></i>
+                                            {hasExtraTextOptions && !isOptionsOpen && (
+                                                <span
+                                                    style={{
+                                                        position: "absolute",
+                                                        top: 3,
+                                                        right: 3,
+                                                        width: 5,
+                                                        height: 5,
+                                                        borderRadius: "50%",
+                                                        background: "#38bdf8",
+                                                    }}
+                                                />
+                                            )}
                                         </button>
                                     </div>
 
-                                    {/* Panneau dépliable des options avancées */}
                                     {isOptionsOpen && (
                                         <div
                                             style={{
-                                                marginTop: 6,
-                                                borderRadius: 6,
+                                                marginTop: 4,
+                                                paddingTop: 8,
+                                                borderTop: "1px solid #27272a",
                                                 display: "flex",
                                                 flexDirection: "column",
                                                 gap: 10,
                                             }}
                                         >
-                                            {/* Valeur par défaut */}
-                                            <div style={{display: "flex",flexDirection:"column",gap:"0.2rem"}}>
+                                            <div style={{ display: "flex", flexDirection: "column", gap: "0.2rem" }}>
                                                 <label style={subLabelStyle}>Valeur par défaut (DEFAULT)</label>
                                                 <input
                                                     placeholder="ex: 0, 'actif', CURRENT_TIMESTAMP"
@@ -341,8 +492,7 @@ export function McdInspector({
                                                 />
                                             </div>
 
-                                            {/* Expression de vérification */}
-                                            <div>
+                                            <div style={{ display: "flex", flexDirection: "column", gap: "0.2rem" }}>
                                                 <label style={subLabelStyle}>Expression de vérification (CHECK)</label>
                                                 <input
                                                     placeholder={`ex: ${attr.name} > 0`}
@@ -362,6 +512,7 @@ export function McdInspector({
                 </>
             )}
 
+            {/* ======================== ASSOCIATION ======================== */}
             {selectedAssoc && (
                 <>
                     <div style={sectionCardStyle}>
@@ -375,7 +526,7 @@ export function McdInspector({
                                 />
                             </div>
                             <div>
-                                <label style={labelStyle}>Alias SQL</label>
+                                <label style={labelStyle}>Alias</label>
                                 <input
                                     placeholder="ex: rel_cmd"
                                     value={selectedAssoc.alias ?? ""}
@@ -546,18 +697,20 @@ export function McdInspector({
                                         style={{ ...inputStyle, flex: 1, fontSize: 12, padding: "5px 7px" }}
                                     />
                                     <select
-                                        value={attr.type}
+                                        value={extractBaseType(attr.type)}
                                         onChange={(e) =>
                                             onUpdateAssociation(selectedAssoc.id, (a) => ({
                                                 ...a,
                                                 attributes: a.attributes.map((x) =>
-                                                    x.id === attr.id ? { ...x, type: e.target.value as SqlAttributeType } : x
+                                                    x.id === attr.id
+                                                        ? { ...x, type: formatAttributeSqlType({ type: e.target.value }) }
+                                                        : x
                                                 ),
                                             }))
                                         }
                                         style={{ ...inputStyle, width: 105, fontSize: 11, padding: "5px 4px", fontFamily: "monospace" }}
                                     >
-                                        {SQL_TYPES.map((t) => (
+                                        {BASE_SQL_TYPES.map((t) => (
                                             <option key={t} value={t}>
                                                 {t}
                                             </option>
@@ -594,6 +747,7 @@ export function McdInspector({
                 </>
             )}
 
+            {/* ======================== HÉRITAGE ======================== */}
             {selectedInheritance && (
                 <div style={{ ...sectionCardStyle, display: "flex", flexDirection: "column", gap: 12 }}>
                     <div>
@@ -682,6 +836,189 @@ export function McdInspector({
                     </div>
                 </div>
             )}
+
+            {/* ======================== CONTRAINTE CIF ======================== */}
+            {selectedCif && (
+                <div style={{ ...sectionCardStyle, display: "flex", flexDirection: "column", gap: 12 }}>
+                    <div>
+                        <label style={labelStyle}>Type de contrainte CIF</label>
+                        <select
+                            value={selectedCif.kind}
+                            onChange={(e) =>
+                                onUpdateCif(selectedCif.id, (c) => ({
+                                    ...c,
+                                    kind: e.target.value as CifKind,
+                                }))
+                            }
+                            style={inputStyle}
+                        >
+                            <option value="CIF_UNICITE">CIF d'unicité (dépendance fonctionnelle)</option>
+                            <option value="CIF_INTER_RELATION">CIF inter-relation (entre associations)</option>
+                            <option value="CIF_SPECIALISATION">CIF sur spécialisation (héritage)</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label style={labelStyle}>Nom / Code contrainte</label>
+                        <input
+                            placeholder="ex: cif_unicite_email"
+                            value={selectedCif.name}
+                            onChange={(e) => onUpdateCif(selectedCif.id, (c) => ({ ...c, name: e.target.value }))}
+                            style={inputStyle}
+                        />
+                    </div>
+
+                    <div>
+                        <label style={labelStyle}>Entités concernées</label>
+                        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                            {entities.map((ent) => {
+                                const checked = selectedCif.entityIds.includes(ent.id);
+                                return (
+                                    <label key={ent.id} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, cursor: "pointer" }}>
+                                        <input
+                                            type="checkbox"
+                                            checked={checked}
+                                            onChange={(e) =>
+                                                onUpdateCif(selectedCif.id, (c) => ({
+                                                    ...c,
+                                                    entityIds: e.target.checked
+                                                        ? [...c.entityIds, ent.id]
+                                                        : c.entityIds.filter((id) => id !== ent.id),
+                                                }))
+                                            }
+                                        />
+                                        {ent.name}
+                                    </label>
+                                );
+                            })}
+                        </div>
+                    </div>
+
+                    {/* Sélection des attributs si CIF d'unicité */}
+                    {selectedCif.kind === "CIF_UNICITE" && selectedCif.entityIds.length > 0 && (
+                        <div>
+                            <label style={labelStyle}>Attributs d'unicité (UNIQUE SQL)</label>
+                            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                                {entities
+                                    .filter((e) => selectedCif.entityIds.includes(e.id))
+                                    .flatMap((e) =>
+                                        e.attributes.map((attr) => ({
+                                            entityName: e.name,
+                                            attr,
+                                        }))
+                                    )
+                                    .map(({ entityName, attr }) => {
+                                        const isChecked = (selectedCif.attributeIds ?? []).includes(attr.id);
+                                        return (
+                                            <label key={attr.id} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, cursor: "pointer" }}>
+                                                <input
+                                                    type="checkbox"
+                                                    checked={isChecked}
+                                                    onChange={(e) =>
+                                                        onUpdateCif(selectedCif.id, (c) => ({
+                                                            ...c,
+                                                            attributeIds: e.target.checked
+                                                                ? [...(c.attributeIds ?? []), attr.id]
+                                                                : (c.attributeIds ?? []).filter((id) => id !== attr.id),
+                                                        }))
+                                                    }
+                                                />
+                                                <span style={{ color: "#a1a1aa" }}>{entityName}.</span>
+                                                <strong>{attr.name}</strong>
+                                            </label>
+                                        );
+                                    })}
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Sélection des associations si CIF inter-relation */}
+                    {selectedCif.kind === "CIF_INTER_RELATION" && associations.length > 0 && (
+                        <div>
+                            <label style={labelStyle}>Associations liées</label>
+                            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                                {associations.map((assoc) => {
+                                    const checked = selectedCif.associationIds.includes(assoc.id);
+                                    return (
+                                        <label key={assoc.id} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, cursor: "pointer" }}>
+                                            <input
+                                                type="checkbox"
+                                                checked={checked}
+                                                onChange={(e) =>
+                                                    onUpdateCif(selectedCif.id, (c) => ({
+                                                        ...c,
+                                                        associationIds: e.target.checked
+                                                            ? [...c.associationIds, assoc.id]
+                                                            : c.associationIds.filter((id) => id !== assoc.id),
+                                                    }))
+                                                }
+                                            />
+                                            {assoc.name}
+                                        </label>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    )}
+
+                    <div>
+                        <label style={labelStyle}>Règle métier / Description</label>
+                        <textarea
+                            rows={3}
+                            placeholder="Décrivez la contrainte fonctionnelle..."
+                            value={selectedCif.description ?? ""}
+                            onChange={(e) => onUpdateCif(selectedCif.id, (c) => ({ ...c, description: e.target.value }))}
+                            style={{ ...inputStyle, resize: "vertical", fontSize: 12 }}
+                        />
+                    </div>
+                </div>
+            )}
+
+            {/* ======================== COMMENTAIRE ======================== */}
+            {selectedComment && (
+                <div style={{ ...sectionCardStyle, display: "flex", flexDirection: "column", gap: 12 }}>
+                    <div>
+                        <label style={labelStyle}>Titre de la note</label>
+                        <input
+                            value={selectedComment.title}
+                            onChange={(e) => onUpdateComment(selectedComment.id, (c) => ({ ...c, title: e.target.value }))}
+                            style={inputStyle}
+                        />
+                    </div>
+
+                    <div>
+                        <label style={labelStyle}>Contenu du commentaire</label>
+                        <textarea
+                            rows={4}
+                            placeholder="Saisissez votre commentaire..."
+                            value={selectedComment.content}
+                            onChange={(e) => onUpdateComment(selectedComment.id, (c) => ({ ...c, content: e.target.value }))}
+                            style={{ ...inputStyle, resize: "vertical", fontSize: 12 }}
+                        />
+                    </div>
+
+                    <div>
+                        <label style={labelStyle}>Couleur</label>
+                        <div style={{ display: "flex", gap: 8 }}>
+                            {COMMENT_COLORS.map((col) => (
+                                <button
+                                    key={col}
+                                    type="button"
+                                    onClick={() => onUpdateComment(selectedComment.id, (c) => ({ ...c, color: col }))}
+                                    style={{
+                                        width: 24,
+                                        height: 24,
+                                        borderRadius: 6,
+                                        border: selectedComment.color === col ? "2px solid #fff" : "1px solid #3f3f46",
+                                        background: col,
+                                        cursor: "pointer",
+                                    }}
+                                />
+                            ))}
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }
@@ -720,14 +1057,17 @@ const deleteIconBtnStyle: CSSProperties = {
 
 const toggleChipStyle = (active: boolean, activeBg: string): CSSProperties => ({
     height: 30,
-    width:30,
-    padding: "0 7px",
+    width: 30,
+    padding: 0,
     borderRadius: 5,
     border: `1px solid ${active ? "transparent" : "#3f3f46"}`,
     background: active ? activeBg : "#27272a",
     color: active ? "#fff" : "#a1a1aa",
     fontSize: 15,
     fontWeight: 700,
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
     cursor: "pointer",
     flexShrink: 0,
     transition: "all 0.12s ease",

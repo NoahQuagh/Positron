@@ -1,34 +1,55 @@
-import type { MldTable } from "../../types/mcd";
+import type { MldTable, McdCommentNote, MldCartouche } from "../../types/mcd";
+import type { SqlDialect } from "./sqlGenerator";
 import { DiagramCanvas, type DiagramViewport } from "../../components/diagram-engine/DiagramCanvas";
 import { useNodeDrag } from "../../components/diagram-engine/useNodeDrag";
+import { DiagramCommentNode } from "../../components/diagram-engine/DiagramCommentNode";
 import type { RemoteCursor } from "../../components/diagram-engine/useCollaborativeDiagram";
 
 interface MldViewProps {
     tables: MldTable[];
+    comments: McdCommentNote[];
+    cartouche: MldCartouche;
+    dialect: SqlDialect;
     selectedTableId: string | null;
+    selectedCommentId: string | null;
     viewport: DiagramViewport;
     onViewportChange: (next: DiagramViewport) => void;
     onSelectTable: (id: string | null) => void;
+    onSelectComment: (id: string | null) => void;
     onMoveTable: (id: string, x: number, y: number) => void;
+    onMoveComment: (id: string, x: number, y: number) => void;
+    onMoveCartouche: (x: number, y: number) => void;
     onCursorMove?: (worldPos: { x: number; y: number }) => void;
     remoteCursors?: RemoteCursor[];
 }
 
 export function MldView({
                             tables,
+                            comments,
+                            cartouche,
+                            dialect,
                             selectedTableId,
+                            selectedCommentId,
                             viewport,
                             onViewportChange,
                             onSelectTable,
+                            onSelectComment,
                             onMoveTable,
+                            onMoveComment,
+                            onMoveCartouche,
                             onCursorMove,
                             remoteCursors,
                         }: MldViewProps) {
-    const { isDragging, startDrag, onDragMove, endDrag } = useNodeDrag<"table">(viewport, (updates) => {
-        for (const u of updates) {
-            onMoveTable(u.id, u.x, u.y);
+    const { isDragging, startDrag, onDragMove, endDrag } = useNodeDrag<"table" | "comment" | "cartouche">(
+        viewport,
+        (updates) => {
+            for (const u of updates) {
+                if (u.kind === "table") onMoveTable(u.id, u.x, u.y);
+                else if (u.kind === "comment") onMoveComment(u.id, u.x, u.y);
+                else if (u.kind === "cartouche") onMoveCartouche(u.x, u.y);
+            }
         }
-    });
+    );
 
     const svgArrows = (
         <>
@@ -91,17 +112,96 @@ export function MldView({
             viewport={viewport}
             onViewportChange={onViewportChange}
             isDraggingNode={isDragging}
-            onCanvasClick={() => onSelectTable(null)}
+            onCanvasClick={() => {
+                onSelectTable(null);
+                onSelectComment(null);
+            }}
             onCursorMove={onCursorMove}
             remoteCursors={remoteCursors}
-            isEmpty={tables.length === 0}
+            isEmpty={tables.length === 0 && comments.length === 0 && !cartouche.visible}
             emptyPlaceholder="Aucune table logique générée. Ajoutez des entités dans la vue MCD."
             svgLayer={svgArrows}
         >
+            {/* Cartouche d'informations du MLD */}
+            {cartouche.visible && (
+                <div
+                    onPointerDown={(e) => {
+                        e.stopPropagation();
+                        onSelectTable(null);
+                        onSelectComment(null);
+                        startDrag(e, [{ kind: "cartouche", id: "mld_cartouche", x: cartouche.x, y: cartouche.y }]);
+                    }}
+                    onPointerMove={onDragMove}
+                    onPointerUp={endDrag}
+                    onClick={(e) => e.stopPropagation()}
+                    style={{
+                        position: "absolute",
+                        left: cartouche.x,
+                        top: cartouche.y,
+                        width: 280,
+                        borderRadius: 8,
+                        background: "#18181b",
+                        border: "1.5px solid #3f3f46",
+                        boxShadow: "0 10px 24px rgba(0,0,0,0.45)",
+                        cursor: "inherit",
+                        userSelect: "none",
+                        overflow: "hidden",
+                        fontSize: 12,
+                    }}
+                >
+                    <div
+                        style={{
+                            padding: "7px 12px",
+                            background: "#27272a",
+                            borderBottom: "1px solid #3f3f46",
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                        }}
+                    >
+                        <strong style={{ color: "#f4f4f5", fontSize: 13 }}>
+                            {cartouche.title || "Modèle Logique (MLD)"}
+                        </strong>
+                        <span
+                            style={{
+                                fontSize: 10,
+                                padding: "2px 6px",
+                                borderRadius: 4,
+                                background: "#2563eb",
+                                color: "#fff",
+                                fontWeight: 700,
+                            }}
+                        >
+                            {dialect.toUpperCase()}
+                        </span>
+                    </div>
+                    <div style={{ padding: "8px 12px", display: "flex", flexDirection: "column", gap: 4, color: "#a1a1aa" }}>
+                        <div style={{ display: "flex", justifyContent: "space-between" }}>
+                            <span>Auteur : <strong style={{ color: "#e4e4e7" }}>{cartouche.author || "—"}</strong></span>
+                            <span>Ver. <strong style={{ color: "#e4e4e7" }}>{cartouche.version || "1.0"}</strong></span>
+                        </div>
+                        <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11 }}>
+                            <span>Tables : <strong style={{ color: "#38bdf8" }}>{tables.length}</strong></span>
+                            <span>{new Date().toLocaleDateString("fr-FR")}</span>
+                        </div>
+                        {cartouche.description && (
+                            <p style={{ margin: "4px 0 0", paddingTop: 4, borderTop: "1px solid #27272a", fontSize: 11, color: "#d4d4d8" }}>
+                                {cartouche.description}
+                            </p>
+                        )}
+                    </div>
+                </div>
+            )}
+
+            {/* Tables MLD */}
             {tables.map((table) => {
                 const isSelected = selectedTableId === table.id;
                 const badgeColor =
-                    table.kind === "join" ? "var(--color-badge-join)" : table.kind === "inherited" ? "var(--color-badge-inherited)" : "var(--color-badge-table)";
+                    table.kind === "join"
+                        ? "var(--color-badge-join)"
+                        : table.kind === "inherited"
+                            ? "var(--color-badge-inherited)"
+                            : "var(--color-badge-table)";
                 const badgeLabel =
                     table.kind === "join" ? "Jointure" : table.kind === "inherited" ? "Héritage" : "Table";
 
@@ -110,6 +210,7 @@ export function MldView({
                         key={table.id}
                         onPointerDown={(e) => {
                             e.stopPropagation();
+                            onSelectComment(null);
                             onSelectTable(table.id);
                             startDrag(e, [{ kind: "table", id: table.id, x: table.x, y: table.y }]);
                         }}
@@ -120,7 +221,7 @@ export function MldView({
                             position: "absolute",
                             left: table.x,
                             top: table.y,
-                            width: 250,
+                            width: 260,
                             borderRadius: 8,
                             background: "var(--bg-node-entity)",
                             border: `2px solid ${isSelected ? "var(--select-border-color-node-mld)" : "var(--border-color-node-entity)"}`,
@@ -157,6 +258,8 @@ export function MldView({
                                     </span>
                                     <span style={{ fontSize: 10, color: "var(--color-text-node-entity-type)" }}>
                                         {col.type}
+                                        {col.isUnsigned ? " UNSIGNED" : ""}
+                                        {col.autoIncrement ? " AI" : ""}
                                         {col.isUnique ? " [UQ]" : ""}
                                         {!col.isNullable && !col.isPrimaryKey ? " [NN]" : ""}
                                     </span>
@@ -166,6 +269,23 @@ export function MldView({
                     </div>
                 );
             })}
+
+            {/* Commentaires MLD */}
+            {comments.map((comment) => (
+                <DiagramCommentNode
+                    key={comment.id}
+                    comment={comment}
+                    isSelected={selectedCommentId === comment.id}
+                    onPointerDown={(e, id, x, y) => {
+                        e.stopPropagation();
+                        onSelectTable(null);
+                        onSelectComment(id);
+                        startDrag(e, [{ kind: "comment", id, x, y }]);
+                    }}
+                    onPointerMove={onDragMove}
+                    onPointerUp={endDrag}
+                />
+            ))}
         </DiagramCanvas>
     );
 }

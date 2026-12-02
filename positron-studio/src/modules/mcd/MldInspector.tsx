@@ -3,6 +3,8 @@ import type {
     McdDiagram,
     MldTable,
     MldTableOverride,
+    McdCommentNote,
+    MldCartouche,
     SqlAttributeType,
 } from "../../types/mcd";
 
@@ -23,6 +25,10 @@ interface MldInspectorProps {
     diagram: McdDiagram;
     mldTables: MldTable[];
     selectedTableId: string | null;
+    selectedComment: McdCommentNote | null;
+    cartouche: MldCartouche;
+    onUpdateCartouche: (updater: (prev: MldCartouche) => MldCartouche) => void;
+    onUpdateComment: (id: string, updater: (prev: McdCommentNote) => McdCommentNote) => void;
     onUpdateOverride: (tableId: string, updater: (prev: MldTableOverride) => MldTableOverride) => void;
     onResetOverride: (tableId: string) => void;
 }
@@ -31,22 +37,106 @@ export function MldInspector({
                                  diagram,
                                  mldTables,
                                  selectedTableId,
+                                 selectedComment,
+                                 cartouche,
+                                 onUpdateCartouche,
+                                 onUpdateComment,
                                  onUpdateOverride,
                                  onResetOverride,
                              }: MldInspectorProps) {
     const selectedTable = mldTables.find((t) => t.id === selectedTableId) ?? null;
 
-    // Liste des associations N-N (pour permettre de les aplatir ou de restaurer une table de jointure aplatie)
     const manyToManyAssocs = diagram.associations.filter(
         (a) => a.links.length === 2 && a.links.every((l) => l.cardinality.endsWith(",n"))
     );
+
+    if (selectedComment) {
+        return (
+            <div style={{ flex: 1, padding: 14, overflowY: "auto", display: "flex", flexDirection: "column", gap: 12 }}>
+                <span style={labelStyle}>Note MLD</span>
+                <div>
+                    <label style={labelStyle}>Titre</label>
+                    <input
+                        value={selectedComment.title}
+                        onChange={(e) => onUpdateComment(selectedComment.id, (c) => ({ ...c, title: e.target.value }))}
+                        style={inputStyle}
+                    />
+                </div>
+                <div>
+                    <label style={labelStyle}>Contenu</label>
+                    <textarea
+                        rows={4}
+                        value={selectedComment.content}
+                        onChange={(e) => onUpdateComment(selectedComment.id, (c) => ({ ...c, content: e.target.value }))}
+                        style={{ ...inputStyle, resize: "vertical", fontSize: 12 }}
+                    />
+                </div>
+            </div>
+        );
+    }
 
     if (!selectedTable) {
         return (
             <div style={{ flex: 1, padding: 14, overflowY: "auto", display: "flex", flexDirection: "column", gap: 14 }}>
                 <p style={{ color: "#71717a", fontSize: 13, margin: 0 }}>
-                    Cliquez sur une table MLD pour renommer ses colonnes, ajouter un champ technique ou adapter ses relations.
+                    Cliquez sur une table MLD pour renommer ses colonnes, ou configurez la cartouche d'informations du modèle ci-dessous.
                 </p>
+
+                {/* Configuration de la Cartouche MLD */}
+                <div style={{ padding: 10, borderRadius: 8, background: "#18181b", border: "1px solid #27272a", display: "flex", flexDirection: "column", gap: 10 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                        <span style={{ ...labelStyle, marginBottom: 0 }}>Cartouche d'informations</span>
+                        <label style={{ fontSize: 11, color: "#d4d4d8", display: "flex", alignItems: "center", gap: 5, cursor: "pointer" }}>
+                            <input
+                                type="checkbox"
+                                checked={cartouche.visible}
+                                onChange={(e) => onUpdateCartouche((c) => ({ ...c, visible: e.target.checked }))}
+                            />
+                            Afficher
+                        </label>
+                    </div>
+
+                    <div>
+                        <label style={labelStyle}>Titre du schéma</label>
+                        <input
+                            value={cartouche.title}
+                            onChange={(e) => onUpdateCartouche((c) => ({ ...c, title: e.target.value }))}
+                            style={inputStyle}
+                        />
+                    </div>
+
+                    <div style={{ display: "grid", gridTemplateColumns: "1.4fr 0.8fr", gap: 6 }}>
+                        <div>
+                            <label style={labelStyle}>Auteur</label>
+                            <input
+                                placeholder="Nom"
+                                value={cartouche.author}
+                                onChange={(e) => onUpdateCartouche((c) => ({ ...c, author: e.target.value }))}
+                                style={inputStyle}
+                            />
+                        </div>
+                        <div>
+                            <label style={labelStyle}>Version</label>
+                            <input
+                                placeholder="1.0"
+                                value={cartouche.version}
+                                onChange={(e) => onUpdateCartouche((c) => ({ ...c, version: e.target.value }))}
+                                style={inputStyle}
+                            />
+                        </div>
+                    </div>
+
+                    <div>
+                        <label style={labelStyle}>Description / Notes</label>
+                        <textarea
+                            rows={2}
+                            placeholder="Contexte du modèle logique..."
+                            value={cartouche.description}
+                            onChange={(e) => onUpdateCartouche((c) => ({ ...c, description: e.target.value }))}
+                            style={{ ...inputStyle, resize: "vertical", fontSize: 12 }}
+                        />
+                    </div>
+                </div>
 
                 {manyToManyAssocs.length > 0 && (
                     <div style={{ borderTop: "1px solid #27272a", paddingTop: 12, display: "flex", flexDirection: "column", gap: 8 }}>
@@ -115,7 +205,6 @@ export function MldInspector({
                 />
             </div>
 
-            {/* Option pour éviter la table de jointure si c'est une association N-N */}
             {assocSource && assocSource.links.length === 2 && (
                 <div style={{ padding: 8, borderRadius: 6, background: "#1e1b4b", border: "1px solid #4338ca" }}>
                     <label style={{ ...labelStyle, color: "#c7d2fe" }}>Transformation relation N-N</label>

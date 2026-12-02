@@ -18,11 +18,59 @@ export const toSnakeCase = (str: string): string =>
         .replace(/^_+|_+$/g, "")
         .toLowerCase() || "unnamed";
 
-/** Ajoute l'alias en préfixe : alias_nom (ex: alias="cli", name="nom" -> "cli_nom") */
 export const resolvePhysicalName = (name: string, alias?: string): string => {
     const base = toSnakeCase(name);
     const cleanAlias = alias?.trim() ? toSnakeCase(alias) : "";
     return cleanAlias ? `${cleanAlias}_${base}` : base;
+};
+
+/** Construit la chaîne SQL complète du type à partir de sa base, longueur ou précision/décimales */
+export const formatAttributeSqlType = (attr: Pick<McdAttribute, "type" | "length" | "precision" | "scale">): string => {
+    const base = attr.type.split("(")[0].trim().toUpperCase();
+
+    if (base === "VARCHAR" || base === "CHAR") {
+        const len = attr.length ?? (Number(attr.type.match(/\((\d+)\)/)?.[1]) || 255);
+        return `${base}(${len})`;
+    }
+
+    if (base === "DECIMAL" || base === "FLOAT") {
+        const match = attr.type.match(/\((\d+)\s*,\s*(\d+)\)/);
+        const prec = attr.precision ?? (match ? Number(match[1]) : undefined);
+        const sc = attr.scale ?? (match ? Number(match[2]) : undefined);
+        if (prec !== undefined && sc !== undefined) {
+            return `${base}(${prec},${sc})`;
+        }
+        if (prec !== undefined) {
+            return `${base}(${prec})`;
+        }
+        return base === "DECIMAL" ? "DECIMAL(10,2)" : "FLOAT";
+    }
+
+    return attr.type;
+};
+
+const isNumericSqlType = (typeStr: string): boolean => {
+    const base = typeStr.split("(")[0].trim().toUpperCase();
+    return ["INT", "BIGINT", "SMALLINT", "DECIMAL", "FLOAT"].includes(base);
+};
+
+const isIntegerSqlType = (typeStr: string): boolean => {
+    const base = typeStr.split("(")[0].trim().toUpperCase();
+    return ["INT", "BIGINT", "SMALLINT"].includes(base);
+};
+
+const formatDefaultLiteral = (raw: string): string => {
+    const trimmed = raw.trim();
+    if (!trimmed) return "";
+    // Mots-clés SQL courants ou nombres ou déjà entre quotes
+    if (
+        /^(CURRENT_TIMESTAMP|NOW\(\)|NULL|TRUE|FALSE)$/i.test(trimmed) ||
+        /^-?\d+(\.\d+)?$/.test(trimmed) ||
+        (trimmed.startsWith("'") && trimmed.endsWith("'"))
+    ) {
+        return trimmed;
+    }
+    return `'${trimmed.replace(/'/g, "''")}'`;
 };
 
 const getPrimaryKey = (entity: McdEntity): McdAttribute => {
@@ -65,15 +113,22 @@ export function compileMcdToMld(
 
         const columns: MldColumn[] = entity.attributes.map((attr) => {
             const colName = resolvePhysicalName(attr.name, attr.alias);
+            const resolvedType = formatAttributeSqlType(attr);
+            const isInt = isIntegerSqlType(resolvedType);
+            const isNum = isNumericSqlType(resolvedType);
+
             return {
                 key: attr.id,
                 name: colName,
-                type: attr.type,
+                type: resolvedType,
                 isPrimaryKey: attr.isPrimaryKey,
                 isForeignKey: false,
                 isNullable: attr.isPrimaryKey ? false : attr.isNullable,
-                isUnique: attr.isUnique,
-                autoIncrement: attr.isPrimaryKey && (attr.type === "INT" || attr.type === "BIGINT"),
+                isUnique: attr.isPrimaryKey ? false : Boolean(attr.isUnique),
+                isUnsigned: isNum ? Boolean(attr.isUnsigned) : false,
+                autoIncrement: isInt ? Boolean(attr.isAutoIncrement ?? attr.isPrimaryKey) : false,
+                defaultValue: attr.defaultValue,
+                checkExpression: attr.checkExpression,
             };
         });
 
@@ -110,6 +165,7 @@ export function compileMcdToMld(
 
         const parentPk = getPrimaryKey(parentEntity);
         const parentPkPhysical = resolvePhysicalName(parentPk.name, parentPk.alias);
+        const parentPkType = formatAttributeSqlType(parentPk);
 
         if (inh.strategy === "SINGLE_TABLE") {
             if (!parentTable.columns.some((c) => c.key === "dtype")) {
@@ -132,11 +188,14 @@ export function compileMcdToMld(
                         parentTable.columns.push({
                             key: attr.id,
                             name: colName,
-                            type: attr.type,
+                            type: formatAttributeSqlType(attr),
                             isPrimaryKey: false,
                             isForeignKey: false,
                             isNullable: true,
                             isUnique: attr.isUnique,
+                            isUnsigned: attr.isUnsigned,
+                            defaultValue: attr.defaultValue,
+                            checkExpression: attr.checkExpression,
                         });
                     }
                 }
@@ -150,10 +209,11 @@ export function compileMcdToMld(
                 childTable.columns.unshift({
                     key: `inh_pk_${parentTable.id}`,
                     name: parentPkPhysical,
-                    type: parentPk.type,
+                    type: parentPkType,
                     isPrimaryKey: true,
                     isForeignKey: true,
                     isNullable: false,
+                    isUnsigned: parentPk.isUnsigned,
                     autoIncrement: false,
                     references: {
                         targetTableId: parentTable.id,
@@ -176,7 +236,7 @@ export function compileMcdToMld(
         const oneLinks = validLinks.filter((l) => !isMaxMany(l.cardinality));
         const assocOverride = overrides[assoc.id];
 
-        // Cas A : Relation 1-N -> Migration directe de la FK (pas de table intermédiaire)
+        // Cas A : Relation 1-N -> Migration directe de la FK
         if (validLinks.length === 2 && oneLinks.length === 1 && manyLinks.length === 1) {
             const childLink: McdLink = oneLinks[0];
             const parentLink: McdLink = manyLinks[0];
@@ -186,8 +246,8 @@ export function compileMcdToMld(
             const parentTable = tables.get(parentLink.entityId)!;
             const parentPk = getPrimaryKey(parentEntity);
             const parentPkPhysical = resolvePhysicalName(parentPk.name, parentPk.alias);
+            const parentPkType = formatAttributeSqlType(parentPk);
 
-            // Préfixe alias_pk si alias renseigné sur l'association, sinon simplement parentPkPhysical (ex: id_client)
             const fkColName = resolvePhysicalName(parentPkPhysical, assoc.alias);
             const isRequired = childLink.cardinality === "1,1";
             const isRelative = Boolean(childLink.isRelativeId && isRequired);
@@ -195,10 +255,11 @@ export function compileMcdToMld(
             childTable.columns.push({
                 key: `fk_${assoc.id}_${parentTable.id}`,
                 name: fkColName,
-                type: parentPk.type,
+                type: parentPkType,
                 isPrimaryKey: isRelative,
                 isForeignKey: true,
                 isNullable: !isRequired,
+                isUnsigned: parentPk.isUnsigned,
                 references: {
                     targetTableId: parentTable.id,
                     table: parentTable.name,
@@ -210,11 +271,14 @@ export function compileMcdToMld(
                 childTable.columns.push({
                     key: attr.id,
                     name: resolvePhysicalName(attr.name, attr.alias),
-                    type: attr.type,
+                    type: formatAttributeSqlType(attr),
                     isPrimaryKey: false,
                     isForeignKey: false,
                     isNullable: attr.isNullable,
                     isUnique: attr.isUnique,
+                    isUnsigned: attr.isUnsigned,
+                    defaultValue: attr.defaultValue,
+                    checkExpression: attr.checkExpression,
                 });
             }
             continue;
@@ -230,17 +294,19 @@ export function compileMcdToMld(
             const sourceTable = tables.get(sourceLink.entityId)!;
             const sourcePk = getPrimaryKey(sourceEntity);
             const sourcePkPhysical = resolvePhysicalName(sourcePk.name, sourcePk.alias);
+            const sourcePkType = formatAttributeSqlType(sourcePk);
 
             const fkColName = resolvePhysicalName(sourcePkPhysical, assoc.alias);
 
             targetTable.columns.push({
                 key: `fk_${assoc.id}_${sourceTable.id}`,
                 name: fkColName,
-                type: sourcePk.type,
+                type: sourcePkType,
                 isPrimaryKey: false,
                 isForeignKey: true,
                 isNullable: targetLink.cardinality === "0,1",
                 isUnique: true,
+                isUnsigned: sourcePk.isUnsigned,
                 references: {
                     targetTableId: sourceTable.id,
                     table: sourceTable.name,
@@ -252,17 +318,20 @@ export function compileMcdToMld(
                 targetTable.columns.push({
                     key: attr.id,
                     name: resolvePhysicalName(attr.name, attr.alias),
-                    type: attr.type,
+                    type: formatAttributeSqlType(attr),
                     isPrimaryKey: false,
                     isForeignKey: false,
                     isNullable: attr.isNullable,
                     isUnique: attr.isUnique,
+                    isUnsigned: attr.isUnsigned,
+                    defaultValue: attr.defaultValue,
+                    checkExpression: attr.checkExpression,
                 });
             }
             continue;
         }
 
-        // Cas C : Relation N-N -> Par défaut table de jointure, SAUF si l'utilisateur a choisi de l'aplatir dans le MLD
+        // Cas C : Relation N-N aplatie dans le MLD
         if (
             validLinks.length === 2 &&
             assocOverride?.collapseJoinIntoEntityId &&
@@ -276,14 +345,16 @@ export function compileMcdToMld(
             const sourceTable = tables.get(sourceLink.entityId)!;
             const sourcePk = getPrimaryKey(sourceEntity);
             const sourcePkPhysical = resolvePhysicalName(sourcePk.name, sourcePk.alias);
+            const sourcePkType = formatAttributeSqlType(sourcePk);
 
             targetTable.columns.push({
                 key: `fk_${assoc.id}_${sourceTable.id}`,
                 name: resolvePhysicalName(sourcePkPhysical, assoc.alias),
-                type: sourcePk.type,
+                type: sourcePkType,
                 isPrimaryKey: false,
                 isForeignKey: true,
                 isNullable: true,
+                isUnsigned: sourcePk.isUnsigned,
                 references: {
                     targetTableId: sourceTable.id,
                     table: sourceTable.name,
@@ -295,11 +366,14 @@ export function compileMcdToMld(
                 targetTable.columns.push({
                     key: attr.id,
                     name: resolvePhysicalName(attr.name, attr.alias),
-                    type: attr.type,
+                    type: formatAttributeSqlType(attr),
                     isPrimaryKey: false,
                     isForeignKey: false,
                     isNullable: attr.isNullable,
                     isUnique: attr.isUnique,
+                    isUnsigned: attr.isUnsigned,
+                    defaultValue: attr.defaultValue,
+                    checkExpression: attr.checkExpression,
                 });
             }
             continue;
@@ -321,10 +395,11 @@ export function compileMcdToMld(
             joinColumns.push({
                 key: `jfk_${link.id}`,
                 name: pkPhysical,
-                type: pk.type,
+                type: formatAttributeSqlType(pk),
                 isPrimaryKey: true,
                 isForeignKey: true,
                 isNullable: false,
+                isUnsigned: pk.isUnsigned,
                 references: {
                     targetTableId: entTable.id,
                     table: entTable.name,
@@ -337,11 +412,14 @@ export function compileMcdToMld(
             joinColumns.push({
                 key: attr.id,
                 name: resolvePhysicalName(attr.name, attr.alias),
-                type: attr.type,
+                type: formatAttributeSqlType(attr),
                 isPrimaryKey: attr.isPrimaryKey,
                 isForeignKey: false,
                 isNullable: attr.isNullable,
                 isUnique: attr.isUnique,
+                isUnsigned: attr.isUnsigned,
+                defaultValue: attr.defaultValue,
+                checkExpression: attr.checkExpression,
             });
         }
 
@@ -358,7 +436,7 @@ export function compileMcdToMld(
         });
     }
 
-    // 4. Appliquer les surcharges de colonnes MLD (renommage, masquage, colonnes extra)
+    // 4. Surcharges MLD
     const allTables = [...tables.values(), ...joinTables];
     for (const table of allTables) {
         const ov = overrides[table.id];
@@ -376,6 +454,10 @@ export function compileMcdToMld(
                         type: colOv.type ?? col.type,
                         isNullable: colOv.isNullable ?? col.isNullable,
                         isUnique: colOv.isUnique ?? col.isUnique,
+                        isUnsigned: colOv.isUnsigned ?? col.isUnsigned,
+                        autoIncrement: colOv.autoIncrement ?? col.autoIncrement,
+                        defaultValue: colOv.defaultValue ?? col.defaultValue,
+                        checkExpression: colOv.checkExpression ?? col.checkExpression,
                     };
                 });
         }
@@ -399,9 +481,16 @@ export function generateSqlFromMcd(
         return "-- Ajoutez des entités et associations sur le canvas pour générer le script SQL.";
     }
 
+    const cartouche = diagram.mldCartouche;
     const lines: string[] = [
-        `-- Script SQL généré par Positron Studio (${dialect.toUpperCase()})`,
-        `-- Date : ${new Date().toLocaleString("fr-FR")}`,
+        `-- ============================================================================`,
+        `-- Projet  : ${cartouche?.title?.trim() || "Modèle Logique de Données"}`,
+        ...(cartouche?.author?.trim() ? [`-- Auteur  : ${cartouche.author.trim()}`] : []),
+        ...(cartouche?.version?.trim() ? [`-- Version : ${cartouche.version.trim()}`] : []),
+        `-- SGBD    : ${dialect.toUpperCase()}`,
+        `-- Date    : ${new Date().toLocaleString("fr-FR")}`,
+        ...(cartouche?.description?.trim() ? [`-- Notes   : ${cartouche.description.trim().replace(/\n/g, "\n--           ")}`] : []),
+        `-- ============================================================================`,
         "",
     ];
 
@@ -414,16 +503,58 @@ export function generateSqlFromMcd(
 
         for (const col of table.columns) {
             let colType = col.type;
+            const baseUpper = colType.split("(")[0].trim().toUpperCase();
+
+            // Gestion SERIAL / BIGSERIAL sur PostgreSQL
             if (dialect === "postgresql" && col.autoIncrement) {
-                colType = col.type === "BIGINT" ? "BIGSERIAL" : "SERIAL";
+                colType = baseUpper === "BIGINT" ? "BIGSERIAL" : baseUpper === "SMALLINT" ? "SMALLSERIAL" : "SERIAL";
+            }
+
+            // Gestion UNSIGNED
+            if (col.isUnsigned && isNumericSqlType(baseUpper)) {
+                if (dialect === "mysql") {
+                    colType = `${colType} UNSIGNED`;
+                }
             }
 
             const parts = [`    ${q(col.name)} ${colType}`];
+
             if (!col.isNullable) parts.push("NOT NULL");
             if (col.autoIncrement && dialect === "mysql") parts.push("AUTO_INCREMENT");
-            if (col.isUnique) parts.push("UNIQUE");
+            if (col.isUnique && !col.isPrimaryKey) parts.push("UNIQUE");
+
+            if (col.defaultValue && col.defaultValue.trim() !== "" && !col.autoIncrement) {
+                parts.push(`DEFAULT ${formatDefaultLiteral(col.defaultValue)}`);
+            }
+
+            // Contrainte CHECK sur UNSIGNED pour PostgreSQL + expression CHECK personnalisée
+            const checks: string[] = [];
+            if (dialect === "postgresql" && col.isUnsigned && isNumericSqlType(baseUpper)) {
+                checks.push(`${q(col.name)} >= 0`);
+            }
+            if (col.checkExpression && col.checkExpression.trim() !== "") {
+                checks.push(col.checkExpression.trim());
+            }
+            if (checks.length > 0) {
+                parts.push(`CHECK (${checks.join(" AND ")})`);
+            }
 
             defs.push(parts.join(" "));
+        }
+
+        // Contraintes CIF d'unicité ciblant cette table
+        const tableCifs = (diagram.cifs ?? []).filter((c) => c.entityIds.includes(table.id));
+        for (const cif of tableCifs) {
+            if (cif.kind === "CIF_UNICITE") {
+                const targetCols = (cif.attributeIds ?? [])
+                    .map((attrId) => table.columns.find((c) => c.key === attrId)?.name)
+                    .filter((n): n is string => Boolean(n));
+
+                if (targetCols.length > 0) {
+                    const constraintName = toSnakeCase(cif.name || `uq_${table.name}_${targetCols.join("_")}`);
+                    defs.push(`    CONSTRAINT ${q(constraintName)} UNIQUE (${targetCols.map(q).join(", ")})`);
+                }
+            }
         }
 
         if (pkCols.length > 0) {
@@ -440,6 +571,45 @@ export function generateSqlFromMcd(
 
         lines.push(defs.join(",\n"));
         lines.push(dialect === "mysql" ? ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n" : ");\n");
+    }
+
+    // Documentation SQL des contraintes CIF inter-relation et sur spécialisation
+    const complexCifs = (diagram.cifs ?? []).filter(
+        (c) => c.kind === "CIF_INTER_RELATION" || c.kind === "CIF_SPECIALISATION"
+    );
+    if (complexCifs.length > 0) {
+        lines.push("-- ----------------------------------------------------------------------------");
+        lines.push("-- Règles d'intégrité fonctionnelle (CIF) à appliquer via Trigger / Application");
+        lines.push("-- ----------------------------------------------------------------------------");
+        for (const cif of complexCifs) {
+            const label = cif.kind === "CIF_INTER_RELATION" ? "CIF Inter-relation" : "CIF Spécialisation";
+            const entNames = cif.entityIds
+                .map((id) => diagram.entities.find((e) => e.id === id)?.name)
+                .filter(Boolean)
+                .join(", ");
+            const assocNames = cif.associationIds
+                .map((id) => diagram.associations.find((a) => a.id === id)?.name)
+                .filter(Boolean)
+                .join(", ");
+            lines.push(
+                `-- [${label}] ${cif.name || cif.id} | Entités: ${entNames || "Aucune"} | Associations: ${assocNames || "Aucune"}`
+            );
+            if (cif.description?.trim()) {
+                lines.push(`--   Détail : ${cif.description.trim()}`);
+            }
+        }
+        lines.push("");
+    }
+
+    // Commentaires déposés sur le diagramme
+    if ((diagram.comments ?? []).length > 0) {
+        lines.push("-- ----------------------------------------------------------------------------");
+        lines.push("-- Notes & Commentaires du modèle");
+        lines.push("-- ----------------------------------------------------------------------------");
+        for (const note of diagram.comments!) {
+            lines.push(`-- [${note.view.toUpperCase()}] ${note.title || "Note"} : ${note.content.replace(/\n/g, " ")}`);
+        }
+        lines.push("");
     }
 
     return lines.join("\n");
