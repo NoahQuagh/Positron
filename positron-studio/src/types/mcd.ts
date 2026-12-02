@@ -110,3 +110,17 @@ export interface MldTable {
     y: number;
     columns: MldColumn[];
 }
+
+export interface McdAttribute {
+    id: string;
+    name: string;
+    alias?: string;
+    type: SqlAttributeType;
+    isPrimaryKey: boolean;
+    isNullable: boolean;
+    isUnique?: boolean;
+    isAutoIncrement?: boolean;
+    isUnsigned?: boolean;
+    defaultValue?: string;
+    checkExpression?: string;
+}

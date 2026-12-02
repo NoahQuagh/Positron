@@ -1,4 +1,4 @@
-import { useState, useEffect, type PointerEvent, type CSSProperties } from "react";
+import { useState, useEffect, useRef, type PointerEvent, type CSSProperties } from "react";
 import type {
     McdDiagram,
     McdEntity,
@@ -14,8 +14,8 @@ import { McdInspector } from "./McdInspector";
 import { MldView } from "./MldView";
 import { MldInspector } from "./MldInspector";
 import { DiagramWorkspace } from "../../components/diagram-engine/DiagramWorkspace";
-import { DiagramCanvas, type DiagramViewport } from "../../components/diagram-engine/DiagramCanvas";
-import { useNodeDrag } from "../../components/diagram-engine/useNodeDrag";
+import { DiagramCanvas, type DiagramViewport, type SelectionBox } from "../../components/diagram-engine/DiagramCanvas";
+import { useNodeDrag, type DraggableNodeItem } from "../../components/diagram-engine/useNodeDrag";
 import { useCollaborativeDiagram } from "../../components/diagram-engine/useCollaborativeDiagram";
 
 const uid = () => Math.random().toString(36).slice(2, 9);
@@ -68,25 +68,36 @@ const INITIAL_DIAGRAM: McdDiagram = {
 type SelectedItem =
     | { kind: "entity"; id: string }
     | { kind: "association"; id: string }
+    | { kind: "inheritance"; id: string };
+
+type LinkingTarget =
     | { kind: "inheritance"; id: string }
     | null;
 
-type LinkingTarget =
-    | { kind: "association"; id: string }
-    | { kind: "inheritance"; id: string }
-    | null;
+// Mode unifié : création d'une nouvelle association (targetAssocId = null) OU édition des liens d'une association existante
+interface AssocLinkingSession {
+    targetAssocId: string | null;
+    entityIds: string[];
+}
 
 type CanvasViewMode = "mcd" | "mld";
 type RightPanelMode = "inspector" | "sql";
+
+const rectsIntersect = (a: SelectionBox, b: SelectionBox) =>
+    a.x <= b.x + b.width &&
+    a.x + a.width >= b.x &&
+    a.y <= b.y + b.height &&
+    a.y + a.height >= b.y;
 
 export function McdEditor() {
     const { diagram, updateDiagram, remoteCursors, broadcastCursor } =
         useCollaborativeDiagram<McdDiagram>(INITIAL_DIAGRAM);
 
-    const [selected, setSelected] = useState<SelectedItem>({ kind: "entity", id: "ent_client" });
+    const [selectedItems, setSelectedItems] = useState<SelectedItem[]>([{ kind: "entity", id: "ent_client" }]);
     const [selectedMldTableId, setSelectedMldTableId] = useState<string | null>(null);
     const [mldPositions, setMldPositions] = useState<Record<string, { x: number; y: number }>>({});
     const [linkingTarget, setLinkingTarget] = useState<LinkingTarget>(null);
+    const [assocSession, setAssocSession] = useState<AssocLinkingSession | null>(null);
     const [dialect, setDialect] = useState<SqlDialect>("mysql");
     const [canvasView, setCanvasView] = useState<CanvasViewMode>("mcd");
     const [rightPanel, setRightPanel] = useState<RightPanelMode>("inspector");
@@ -95,39 +106,121 @@ export function McdEditor() {
     const [mcdViewport, setMcdViewport] = useState<DiagramViewport>({ pan: { x: 0, y: 0 }, zoom: 1 });
     const [mldViewport, setMldViewport] = useState<DiagramViewport>({ pan: { x: 0, y: 0 }, zoom: 1 });
 
+    const baseSelectionRef = useRef<SelectedItem[]>([]);
+
     const { isDragging, startDrag, onDragMove, endDrag } = useNodeDrag<"entity" | "association" | "inheritance">(
         mcdViewport,
-        (kind, id, x, y) => {
-            if (kind === "entity") {
-                updateDiagram((prev) => ({
-                    ...prev,
-                    entities: prev.entities.map((ent) => (ent.id === id ? { ...ent, x, y } : ent)),
-                }));
-            } else if (kind === "association") {
-                updateDiagram((prev) => ({
-                    ...prev,
-                    associations: prev.associations.map((assoc) => (assoc.id === id ? { ...assoc, x, y } : assoc)),
-                }));
-            } else {
-                updateDiagram((prev) => ({
-                    ...prev,
-                    inheritances: (prev.inheritances ?? []).map((inh) => (inh.id === id ? { ...inh, x, y } : inh)),
-                }));
-            }
+        (updates) => {
+            const entityUpdates = new Map(updates.filter((u) => u.kind === "entity").map((u) => [u.id, u]));
+            const assocUpdates = new Map(updates.filter((u) => u.kind === "association").map((u) => [u.id, u]));
+            const inhUpdates = new Map(updates.filter((u) => u.kind === "inheritance").map((u) => [u.id, u]));
+
+            updateDiagram((prev) => ({
+                ...prev,
+                entities:
+                    entityUpdates.size > 0
+                        ? prev.entities.map((ent) => {
+                            const u = entityUpdates.get(ent.id);
+                            return u ? { ...ent, x: u.x, y: u.y } : ent;
+                        })
+                        : prev.entities,
+                associations:
+                    assocUpdates.size > 0
+                        ? prev.associations.map((assoc) => {
+                            const u = assocUpdates.get(assoc.id);
+                            return u ? { ...assoc, x: u.x, y: u.y } : assoc;
+                        })
+                        : prev.associations,
+                inheritances:
+                    inhUpdates.size > 0
+                        ? (prev.inheritances ?? []).map((inh) => {
+                            const u = inhUpdates.get(inh.id);
+                            return u ? { ...inh, x: u.x, y: u.y } : inh;
+                        })
+                        : prev.inheritances,
+            }));
         }
     );
 
     const mldTables = compileMcdToMld(diagram, mldPositions);
     const sqlOutput = generateSqlFromMcd(diagram, dialect, mldPositions);
 
+    const singleSelected = selectedItems.length === 1 ? selectedItems[0] : null;
     const selectedEntity =
-        selected?.kind === "entity" ? diagram.entities.find((e) => e.id === selected.id) ?? null : null;
+        singleSelected?.kind === "entity" ? diagram.entities.find((e) => e.id === singleSelected.id) ?? null : null;
     const selectedAssoc =
-        selected?.kind === "association" ? diagram.associations.find((a) => a.id === selected.id) ?? null : null;
+        singleSelected?.kind === "association" ? diagram.associations.find((a) => a.id === singleSelected.id) ?? null : null;
     const selectedInheritance =
-        selected?.kind === "inheritance"
-            ? (diagram.inheritances ?? []).find((i) => i.id === selected.id) ?? null
+        singleSelected?.kind === "inheritance"
+            ? (diagram.inheritances ?? []).find((i) => i.id === singleSelected.id) ?? null
             : null;
+
+    const isItemSelected = (kind: SelectedItem["kind"], id: string) =>
+        selectedItems.some((item) => item.kind === kind && item.id === id);
+
+    const handleMarqueeSelect = (box: SelectionBox, additive: boolean) => {
+        if (box.width <= 4 && box.height <= 4) {
+            baseSelectionRef.current = selectedItems;
+        }
+
+        const matched: SelectedItem[] = [];
+
+        for (const ent of diagram.entities) {
+            const entBox: SelectionBox = {
+                x: ent.x,
+                y: ent.y,
+                width: 210,
+                height: 46 + ent.attributes.length * 22,
+            };
+            if (rectsIntersect(box, entBox)) {
+                matched.push({ kind: "entity", id: ent.id });
+            }
+        }
+
+        for (const assoc of diagram.associations) {
+            const assocBox: SelectionBox = {
+                x: assoc.x,
+                y: assoc.y,
+                width: 130,
+                height: assoc.attributes.length > 0 ? 64 : 42,
+            };
+            if (rectsIntersect(box, assocBox)) {
+                matched.push({ kind: "association", id: assoc.id });
+            }
+        }
+
+        for (const inh of diagram.inheritances ?? []) {
+            const inhBox: SelectionBox = {
+                x: inh.x,
+                y: inh.y,
+                width: 48,
+                height: 40,
+            };
+            if (rectsIntersect(box, inhBox)) {
+                matched.push({ kind: "inheritance", id: inh.id });
+            }
+        }
+
+        if (assocSession !== null) {
+            const entityIds = matched.filter((m) => m.kind === "entity").map((m) => m.id);
+            setAssocSession((prev) =>
+                prev ? { ...prev, entityIds: Array.from(new Set([...prev.entityIds, ...entityIds])) } : null
+            );
+            return;
+        }
+
+        if (additive) {
+            const merged = [...baseSelectionRef.current];
+            for (const m of matched) {
+                if (!merged.some((item) => item.kind === m.kind && item.id === m.id)) {
+                    merged.push(m);
+                }
+            }
+            setSelectedItems(merged);
+        } else {
+            setSelectedItems(matched);
+        }
+    };
 
     const addEntity = () => {
         const id = `ent_${uid()}`;
@@ -143,29 +236,123 @@ export function McdEditor() {
             ],
         };
         updateDiagram((prev) => ({ ...prev, entities: [...prev.entities, newEntity] }));
-        setSelected({ kind: "entity", id });
+        setSelectedItems([{ kind: "entity", id }]);
         setLinkingTarget(null);
+        setAssocSession(null);
         setCanvasView("mcd");
         setRightPanel("inspector");
     };
 
-    const addAssociation = () => {
+    const confirmAssocSession = (session: AssocLinkingSession) => {
+        // Cas 1 : Mise à jour des liens d'une association existante
+        if (session.targetAssocId) {
+            const targetId = session.targetAssocId;
+            updateDiagram((prev) => ({
+                ...prev,
+                associations: prev.associations.map((assoc) => {
+                    if (assoc.id !== targetId) return assoc;
+                    // On conserve les liens existants (et leurs cardinalités) pour les entités restées cochées
+                    const keptLinks = assoc.links.filter((l) => session.entityIds.includes(l.entityId));
+                    const existingEntityIds = new Set(keptLinks.map((l) => l.entityId));
+                    const addedLinks = session.entityIds
+                        .filter((eid) => !existingEntityIds.has(eid))
+                        .map((entityId, i) => ({
+                            id: `link_${uid()}_${i}`,
+                            entityId,
+                            cardinality: "0,n" as const,
+                        }));
+
+                    return {
+                        ...assoc,
+                        links: [...keptLinks, ...addedLinks],
+                    };
+                }),
+            }));
+
+            setAssocSession(null);
+            setSelectedItems([{ kind: "association", id: targetId }]);
+            setCanvasView("mcd");
+            setRightPanel("inspector");
+            return;
+        }
+
+        // Cas 2 : Création d'une nouvelle association
         const id = `assoc_${uid()}`;
         const index = diagram.associations.length + 1;
+        const linkedEntities = diagram.entities.filter((e) => session.entityIds.includes(e.id));
+
+        const centerX =
+            linkedEntities.length > 0
+                ? linkedEntities.reduce((sum, e) => sum + e.x + 105, 0) / linkedEntities.length - 65
+                : (320 - mcdViewport.pan.x) / mcdViewport.zoom + (index * 25) % 200;
+
+        const centerY =
+            linkedEntities.length > 0
+                ? linkedEntities.reduce((sum, e) => sum + e.y + 45, 0) / linkedEntities.length - 22
+                : (280 - mcdViewport.pan.y) / mcdViewport.zoom + (index * 25) % 150;
+
         const newAssoc: McdAssociation = {
             id,
             name: `Associer_${index}`,
             alias: "",
-            x: (320 - mcdViewport.pan.x) / mcdViewport.zoom + (index * 25) % 200,
-            y: (280 - mcdViewport.pan.y) / mcdViewport.zoom + (index * 25) % 150,
+            x: Math.round(centerX),
+            y: Math.round(centerY),
             attributes: [],
-            links: [],
+            links: session.entityIds.map((entityId, i) => ({
+                id: `link_${uid()}_${i}`,
+                entityId,
+                cardinality: "0,n",
+            })),
         };
+
         updateDiagram((prev) => ({ ...prev, associations: [...prev.associations, newAssoc] }));
-        setSelected({ kind: "association", id });
-        setLinkingTarget(null);
+        setAssocSession(null);
+        setSelectedItems([{ kind: "association", id }]);
         setCanvasView("mcd");
         setRightPanel("inspector");
+    };
+
+    const handleAssociationToolClick = () => {
+        if (assocSession !== null) {
+            confirmAssocSession(assocSession);
+            return;
+        }
+
+        setLinkingTarget(null);
+
+        // Si une association est déjà sélectionnée -> on passe en édition de ses liens
+        const selectedAssocItem = selectedItems.find((item) => item.kind === "association");
+        if (selectedAssocItem) {
+            const targetAssoc = diagram.associations.find((a) => a.id === selectedAssocItem.id);
+            const preselectedEntitiesFromSelection = selectedItems
+                .filter((item) => item.kind === "entity")
+                .map((item) => item.id);
+
+            const initialEntityIds = Array.from(
+                new Set([
+                    ...(targetAssoc?.links.map((l) => l.entityId) ?? []),
+                    ...preselectedEntitiesFromSelection,
+                ])
+            );
+
+            setSelectedItems([{ kind: "association", id: selectedAssocItem.id }]);
+            setAssocSession({
+                targetAssocId: selectedAssocItem.id,
+                entityIds: initialEntityIds,
+            });
+            return;
+        }
+
+        // Sinon -> création d'une nouvelle association à partir des entités éventuellement déjà sélectionnées
+        const preselectedEntityIds = selectedItems
+            .filter((item) => item.kind === "entity")
+            .map((item) => item.id);
+
+        setSelectedItems([]);
+        setAssocSession({
+            targetAssocId: null,
+            entityIds: preselectedEntityIds,
+        });
     };
 
     const addInheritance = () => {
@@ -182,46 +369,45 @@ export function McdEditor() {
             y: parent.y + 150,
         };
         updateDiagram((prev) => ({ ...prev, inheritances: [...(prev.inheritances ?? []), newInh] }));
-        setSelected({ kind: "inheritance", id });
+        setSelectedItems([{ kind: "inheritance", id }]);
         setLinkingTarget(null);
+        setAssocSession(null);
         setCanvasView("mcd");
         setRightPanel("inspector");
     };
 
     const deleteSelected = () => {
-        if (!selected) return;
-        if (selected.kind === "entity") {
-            updateDiagram((prev) => ({
-                ...prev,
-                entities: prev.entities.filter((e) => e.id !== selected.id),
-                associations: prev.associations.map((a) => ({
+        if (selectedItems.length === 0) return;
+
+        const entityIds = new Set(selectedItems.filter((s) => s.kind === "entity").map((s) => s.id));
+        const assocIds = new Set(selectedItems.filter((s) => s.kind === "association").map((s) => s.id));
+        const inhIds = new Set(selectedItems.filter((s) => s.kind === "inheritance").map((s) => s.id));
+
+        updateDiagram((prev) => ({
+            ...prev,
+            entities: prev.entities.filter((e) => !entityIds.has(e.id)),
+            associations: prev.associations
+                .filter((a) => !assocIds.has(a.id))
+                .map((a) => ({
                     ...a,
-                    links: a.links.filter((l) => l.entityId !== selected.id),
+                    links: a.links.filter((l) => !entityIds.has(l.entityId)),
                 })),
-                inheritances: (prev.inheritances ?? [])
-                    .filter((i) => i.parentId !== selected.id)
-                    .map((i) => ({ ...i, childIds: i.childIds.filter((cid) => cid !== selected.id) })),
-            }));
-        } else if (selected.kind === "association") {
-            updateDiagram((prev) => ({
-                ...prev,
-                associations: prev.associations.filter((a) => a.id !== selected.id),
-            }));
-        } else {
-            updateDiagram((prev) => ({
-                ...prev,
-                inheritances: (prev.inheritances ?? []).filter((i) => i.id !== selected.id),
-            }));
-        }
-        if (linkingTarget?.id === selected.id) {
+            inheritances: (prev.inheritances ?? [])
+                .filter((i) => !inhIds.has(i.id) && !entityIds.has(i.parentId))
+                .map((i) => ({
+                    ...i,
+                    childIds: i.childIds.filter((cid) => !entityIds.has(cid)),
+                })),
+        }));
+
+        if (linkingTarget && inhIds.has(linkingTarget.id)) {
             setLinkingTarget(null);
         }
-        setSelected(null);
+        setSelectedItems([]);
     };
 
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
-            if (e.key !== "Backspace") return;
             const target = e.target as HTMLElement | null;
             const isTyping =
                 target?.tagName === "INPUT" ||
@@ -229,14 +415,49 @@ export function McdEditor() {
                 target?.tagName === "SELECT" ||
                 target?.isContentEditable;
 
-            if (isTyping || !selected || canvasView !== "mcd") return;
-            e.preventDefault();
-            deleteSelected();
+            if (isTyping || canvasView !== "mcd") return;
+
+            if (assocSession !== null) {
+                if (e.key === "Enter") {
+                    e.preventDefault();
+                    confirmAssocSession(assocSession);
+                    return;
+                }
+                if (e.key === "Escape") {
+                    e.preventDefault();
+                    setAssocSession(null);
+                    return;
+                }
+            }
+
+            if ((e.key === "Backspace" || e.key === "Delete") && selectedItems.length > 0) {
+                e.preventDefault();
+                deleteSelected();
+            }
         };
 
         window.addEventListener("keydown", handleKeyDown);
         return () => window.removeEventListener("keydown", handleKeyDown);
-    }, [selected, canvasView]);
+    }, [selectedItems, canvasView, assocSession]);
+
+    const getDraggableItemsForSelection = (
+        selection: SelectedItem[]
+    ): DraggableNodeItem<"entity" | "association" | "inheritance">[] => {
+        const items: DraggableNodeItem<"entity" | "association" | "inheritance">[] = [];
+        for (const s of selection) {
+            if (s.kind === "entity") {
+                const ent = diagram.entities.find((x) => x.id === s.id);
+                if (ent) items.push({ kind: "entity", id: ent.id, x: ent.x, y: ent.y });
+            } else if (s.kind === "association") {
+                const assoc = diagram.associations.find((x) => x.id === s.id);
+                if (assoc) items.push({ kind: "association", id: assoc.id, x: assoc.x, y: assoc.y });
+            } else {
+                const inh = (diagram.inheritances ?? []).find((x) => x.id === s.id);
+                if (inh) items.push({ kind: "inheritance", id: inh.id, x: inh.x, y: inh.y });
+            }
+        }
+        return items;
+    };
 
     const handleNodePointerDown = (
         e: PointerEvent<HTMLDivElement>,
@@ -245,50 +466,81 @@ export function McdEditor() {
         currentX: number,
         currentY: number
     ) => {
+        if (e.button !== 0) return;
         e.stopPropagation();
 
-        if (linkingTarget) {
+        // Mode création / liaison d'association en cours
+        if (assocSession !== null) {
             if (kind === "entity") {
-                if (linkingTarget.kind === "association") {
-                    updateDiagram((prev) => ({
+                // Clic sur une entité : l'ajouter ou la retirer de la liste à lier
+                setAssocSession((prev) => {
+                    if (!prev) return null;
+                    const exists = prev.entityIds.includes(id);
+                    return {
                         ...prev,
-                        associations: prev.associations.map((assoc) => {
-                            if (assoc.id !== linkingTarget.id) return assoc;
-                            const alreadyLinked = assoc.links.some((l) => l.entityId === id);
-                            return {
-                                ...assoc,
-                                links: alreadyLinked
-                                    ? assoc.links.filter((l) => l.entityId !== id)
-                                    : [...assoc.links, { id: `link_${uid()}`, entityId: id, cardinality: "0,n" }],
-                            };
-                        }),
-                    }));
+                        entityIds: exists
+                            ? prev.entityIds.filter((eid) => eid !== id)
+                            : [...prev.entityIds, id],
+                    };
+                });
+            } else if (kind === "association") {
+                // Clic sur une association existante : basculer sur cette association (ou revenir en mode création si on reclique dessus)
+                const targetAssoc = diagram.associations.find((a) => a.id === id);
+                if (assocSession.targetAssocId === id) {
+                    setAssocSession({ targetAssocId: null, entityIds: [] });
+                    setSelectedItems([]);
                 } else {
-                    updateDiagram((prev) => ({
-                        ...prev,
-                        inheritances: (prev.inheritances ?? []).map((inh) => {
-                            if (inh.id !== linkingTarget.id || inh.parentId === id) return inh;
-                            const alreadyChild = inh.childIds.includes(id);
-                            return {
-                                ...inh,
-                                childIds: alreadyChild
-                                    ? inh.childIds.filter((cid) => cid !== id)
-                                    : [...inh.childIds, id],
-                            };
-                        }),
-                    }));
+                    const linkedIds = targetAssoc?.links.map((l) => l.entityId) ?? [];
+                    setAssocSession({
+                        targetAssocId: id,
+                        entityIds: Array.from(new Set([...linkedIds, ...assocSession.entityIds])),
+                    });
+                    setSelectedItems([{ kind: "association", id }]);
                 }
-            } else {
-                setLinkingTarget({ kind, id });
-                setSelected({ kind, id });
             }
-
-            startDrag(e, kind, id, currentX, currentY);
             return;
         }
 
-        setSelected({ kind, id });
-        startDrag(e, kind, id, currentX, currentY);
+        // Mode liaison d'héritage
+        if (linkingTarget?.kind === "inheritance") {
+            if (kind === "entity") {
+                updateDiagram((prev) => ({
+                    ...prev,
+                    inheritances: (prev.inheritances ?? []).map((inh) => {
+                        if (inh.id !== linkingTarget.id || inh.parentId === id) return inh;
+                        const alreadyChild = inh.childIds.includes(id);
+                        return {
+                            ...inh,
+                            childIds: alreadyChild
+                                ? inh.childIds.filter((cid) => cid !== id)
+                                : [...inh.childIds, id],
+                        };
+                    }),
+                }));
+            } else if (kind === "inheritance") {
+                setLinkingTarget({ kind, id });
+                setSelectedItems([{ kind, id }]);
+            }
+
+            startDrag(e, [{ kind, id, x: currentX, y: currentY }]);
+            return;
+        }
+
+        const alreadySelected = isItemSelected(kind, id);
+        let nextSelection: SelectedItem[];
+
+        if (e.shiftKey || e.ctrlKey || e.metaKey) {
+            nextSelection = alreadySelected
+                ? selectedItems.filter((item) => !(item.kind === kind && item.id === id))
+                : [...selectedItems, { kind, id }];
+        } else if (alreadySelected) {
+            nextSelection = selectedItems;
+        } else {
+            nextSelection = [{ kind, id }];
+        }
+
+        setSelectedItems(nextSelection);
+        startDrag(e, getDraggableItemsForSelection(nextSelection));
     };
 
     const updateEntity = (id: string, updater: (e: McdEntity) => McdEntity) => {
@@ -350,46 +602,99 @@ export function McdEditor() {
     };
 
     const activeViewport = canvasView === "mcd" ? mcdViewport : mldViewport;
+    const isAssocSessionActive = assocSession !== null;
+    const isEditingExistingAssoc = Boolean(assocSession?.targetAssocId);
 
     const mcdTools =
         canvasView === "mcd" ? (
             <>
-                <button onClick={addEntity} style={btnStyleTool("#2563eb")} title="Ajouter une entité">
-                    <i className="ti ti-table" />
-                </button>
-                <button onClick={addAssociation} style={btnStyleTool("#7c3aed")} title="Ajouter une association">
-                    <i className="ti ti-circles-relation" />
-                </button>
-                <button onClick={addInheritance} disabled={diagram.entities.length === 0} style={btnStyleTool("#0891b2")} title="Ajouter un héritage">
-                    <i className="ti ti-hierarchy-2" />
-                </button>
                 <button
-                    onClick={() => {
-                        if (linkingTarget) {
-                            setLinkingTarget(null);
-                        } else if (selected?.kind === "association" || selected?.kind === "inheritance") {
-                            setLinkingTarget({ kind: selected.kind, id: selected.id });
-                        } else if (diagram.associations.length > 0) {
-                            const firstAssoc = diagram.associations[0];
-                            setSelected({ kind: "association", id: firstAssoc.id });
-                            setLinkingTarget({ kind: "association", id: firstAssoc.id });
-                        } else if ((diagram.inheritances ?? []).length > 0) {
-                            const firstInh = diagram.inheritances![0];
-                            setSelected({ kind: "inheritance", id: firstInh.id });
-                            setLinkingTarget({ kind: "inheritance", id: firstInh.id });
-                        }
-                    }}
-                    disabled={diagram.associations.length === 0 && (diagram.inheritances ?? []).length === 0}
-                    style={btnStyleTool(linkingTarget ? "#d97706" : "#27272a")}
-                    title="Relier des entités à l'association ou l'héritage sélectionné"
+                    onClick={addEntity}
+                    disabled={isAssocSessionActive}
+                    className="btn-toolSlot"
+                    style={{ ...btnStyleTool("transparent"), opacity: isAssocSessionActive ? 0.4 : 1 }}
+                    title="Ajouter une entité"
                 >
-                    <i className="ti ti-vector-bezier-2" />
+                    <i className="ti ti-freeze-row"></i>
                 </button>
+
+                <button
+                    onClick={handleAssociationToolClick}
+                    className={isAssocSessionActive ? undefined : "btn-toolSlot"}
+                    style={{
+                        ...btnStyleTool(isAssocSessionActive ? "#16a34a" : "transparent"),
+                        width: isAssocSessionActive ? "auto" : 37,
+                        padding: isAssocSessionActive ? "0 12px" : 8,
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        gap: 6,
+                        transition: "all 0.15s ease",
+                    }}
+                    title={
+                        isAssocSessionActive
+                            ? isEditingExistingAssoc
+                                ? "Valider les liens de l'association (Entrée)"
+                                : "Valider et créer l'association (Entrée)"
+                            : selectedAssoc
+                                ? `Modifier les entités liées à "${selectedAssoc.name}"`
+                                : "Créer une association et relier des entités"
+                    }
+                >
+                    <i className={isAssocSessionActive ? "ti ti-check" : "ti ti-connection"} />
+                    {isAssocSessionActive && (
+                        <span style={{ fontSize: 12, fontWeight: 700 }}>
+                            {isEditingExistingAssoc ? "Lier" : "Valider"} ({assocSession.entityIds.length})
+                        </span>
+                    )}
+                </button>
+
+                {isAssocSessionActive && (
+                    <button
+                        onClick={() => setAssocSession(null)}
+                        style={btnStyleTool("#27272a")}
+                        title="Annuler (Échap)"
+                    >
+                        <i className="ti ti-x" />
+                    </button>
+                )}
+
+                <button
+                    onClick={addInheritance}
+                    disabled={diagram.entities.length === 0 || isAssocSessionActive}
+                    className="btn-toolSlot"
+                    style={{ ...btnStyleTool("transparent"), opacity: isAssocSessionActive ? 0.4 : 1 }}
+                    title="Ajouter un héritage"
+                >
+                    <i className="ti ti-triangle"></i>
+                </button>
+
+                {!isAssocSessionActive && (singleSelected?.kind === "inheritance" || linkingTarget?.kind === "inheritance") && (
+                    <button
+                        onClick={() => {
+                            if (linkingTarget) {
+                                setLinkingTarget(null);
+                            } else if (singleSelected?.kind === "inheritance") {
+                                setLinkingTarget({ kind: "inheritance", id: singleSelected.id });
+                            }
+                        }}
+                        style={btnStyleTool(linkingTarget ? "#d97706" : "#27272a")}
+                        title="Relier des entités filles à cet héritage"
+                    >
+                        <i className="ti ti-vector-bezier-2" />
+                    </button>
+                )}
+
+                {!isAssocSessionActive && selectedItems.length > 1 && (
+                    <span style={{ fontSize: 12, color: "#a1a1aa", marginLeft: 4 }}>
+                        {selectedItems.length} éléments sélectionnés
+                    </span>
+                )}
             </>
         ) : (
-            <span style={{ fontSize: 12, color: "#a1a1aa" }}>
-                Déplacez les tables ou cliquez sur une table pour adapter les colonnes et relations avant export SQL
-            </span>
+            <button style={btnStyleTool("#2563eb")} title="Options">
+                <i className="ti ti-dots"></i>
+            </button>
         );
 
     const inspectorNode =
@@ -520,15 +825,31 @@ export function McdEditor() {
         </>
     );
 
+    const mcdMenuBar = (
+        <>
+            <button className="btn-menu">Fichier</button>
+            <button className="btn-menu">Édition</button>
+            <button className="btn-menu">Affichage</button>
+            <button className="btn-menu">Exporter</button>
+            <button className="btn-menu">Paramètre</button>
+            <button className="btn-menu">Aide</button>
+        </>
+    );
+
     return (
         <DiagramWorkspace<CanvasViewMode>
             toolsSlot={mcdTools}
+            menuBarSlot={mcdMenuBar}
             tabs={[
                 { id: "mcd", label: "MCD" },
                 { id: "mld", label: "MLD" },
             ]}
             activeTab={canvasView}
-            onTabChange={setCanvasView}
+            onTabChange={(nextView) => {
+                setCanvasView(nextView);
+                setAssocSession(null);
+                setLinkingTarget(null);
+            }}
             zoom={activeViewport.zoom}
             onZoomChange={(nextZoom) => {
                 if (canvasView === "mcd") setMcdViewport((v) => ({ ...v, zoom: nextZoom }));
@@ -574,18 +895,18 @@ export function McdEditor() {
                     isDraggingNode={isDragging}
                     onCursorMove={broadcastCursor}
                     remoteCursors={remoteCursors}
+                    onMarqueeSelect={handleMarqueeSelect}
                     onCanvasClick={() => {
-                        setSelected(null);
+                        if (assocSession !== null) return;
+                        setSelectedItems([]);
                         setLinkingTarget(null);
                     }}
                     svgLayer={mcdSvgLayer}
                 >
                     {diagram.entities.map((entity) => {
                         const isLinkedToTarget =
-                            linkingTarget?.kind === "association"
-                                ? diagram.associations
-                                .find((a) => a.id === linkingTarget.id)
-                                ?.links.some((l) => l.entityId === entity.id) ?? false
+                            assocSession !== null
+                                ? assocSession.entityIds.includes(entity.id)
                                 : linkingTarget?.kind === "inheritance"
                                     ? (diagram.inheritances ?? [])
                                     .find((i) => i.id === linkingTarget.id)
@@ -596,7 +917,7 @@ export function McdEditor() {
                             <McdEntityNode
                                 key={entity.id}
                                 entity={entity}
-                                isSelected={selected?.kind === "entity" && selected.id === entity.id}
+                                isSelected={isItemSelected("entity", entity.id)}
                                 isLinkSource={isLinkedToTarget}
                                 onPointerDown={(e, id, x, y) => handleNodePointerDown(e, "entity", id, x, y)}
                                 onPointerMove={onDragMove}
@@ -609,8 +930,8 @@ export function McdEditor() {
                         <McdAssocNode
                             key={assoc.id}
                             association={assoc}
-                            isSelected={selected?.kind === "association" && selected.id === assoc.id}
-                            isLinkingMode={linkingTarget?.kind === "association" && linkingTarget.id === assoc.id}
+                            isSelected={isItemSelected("association", assoc.id)}
+                            isLinkingMode={assocSession?.targetAssocId === assoc.id}
                             onPointerDown={(e, id, x, y) => handleNodePointerDown(e, "association", id, x, y)}
                             onPointerMove={onDragMove}
                             onPointerUp={endDrag}
@@ -621,7 +942,7 @@ export function McdEditor() {
                         <McdInheritanceNode
                             key={inh.id}
                             inheritance={inh}
-                            isSelected={selected?.kind === "inheritance" && selected.id === inh.id}
+                            isSelected={isItemSelected("inheritance", inh.id)}
                             isLinkingMode={linkingTarget?.kind === "inheritance" && linkingTarget.id === inh.id}
                             onPointerDown={(e, id, x, y) => handleNodePointerDown(e, "inheritance", id, x, y)}
                             onPointerMove={onDragMove}
@@ -635,13 +956,15 @@ export function McdEditor() {
 }
 
 const btnStyleTool = (bg: string): CSSProperties => ({
-    height: "36px",
-    width: "36px",
+    width: 37,
+    height: 37,
+    paddingTop: 8,
+    padding: 8,
     borderRadius: 6,
     border: "none",
     background: bg,
     color: "#fff",
-    fontSize: 15,
+    fontSize: 18,
     fontWeight: 600,
     cursor: "pointer",
 });

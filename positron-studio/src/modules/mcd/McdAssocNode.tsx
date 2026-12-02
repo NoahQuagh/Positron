@@ -32,7 +32,7 @@ export function McdAssocNode({
                 padding: "10px 18px",
                 borderRadius: 999,
                 background: "var(--bg-node-assos)",
-                border: `2px solid ${isLinkingMode ? "var(--select-border-color-node-linked)" : isSelected ? "var(--select-border-color-node)" : "var(--border-color-node-assos)"}`,
+                border: `2px ${isSelected?"dashed":"solid"} ${isLinkingMode ? "var(--select-border-color-node-linked)" : isSelected ? "var(--select-border-color-node)" : "var(--border-color-node-assos)"}`,
                 boxShadow: "0 8px 20px rgba(0,0,0,0.4)",
                 cursor: "inherit",
                 userSelect: "none",

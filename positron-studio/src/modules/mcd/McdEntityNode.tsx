@@ -31,7 +31,7 @@ export function McdEntityNode({
                 width: 210,
                 borderRadius: 8,
                 background: "var(--bg-node-entity)",
-                border: `2px solid ${isLinkSource ? "var(--select-border-color-node-linked)" : isSelected ? "var(--select-border-color-node)" : "var(--border-color-node-entity)"}`,
+                border: `2px ${isSelected?"dashed":"solid"} ${isLinkSource ? "var(--select-border-color-node-linked)" : isSelected ? "var(--select-border-color-node)" : "var(--border-color-node-entity)"}`,
                 boxShadow: "0 8px 20px rgba(0,0,0,0.4)",
                 cursor: "inherit",
                 userSelect: "none",

@@ -24,8 +24,10 @@ export function MldView({
                             onCursorMove,
                             remoteCursors,
                         }: MldViewProps) {
-    const { isDragging,startDrag, onDragMove, endDrag } = useNodeDrag<"table">(viewport, (_kind, id, x, y) => {
-        onMoveTable(id, x, y);
+    const { isDragging, startDrag, onDragMove, endDrag } = useNodeDrag<"table">(viewport, (updates) => {
+        for (const u of updates) {
+            onMoveTable(u.id, u.x, u.y);
+        }
     });
 
     const svgArrows = (
@@ -109,7 +111,7 @@ export function MldView({
                         onPointerDown={(e) => {
                             e.stopPropagation();
                             onSelectTable(table.id);
-                            startDrag(e, "table", table.id, table.x, table.y);
+                            startDrag(e, [{ kind: "table", id: table.id, x: table.x, y: table.y }]);
                         }}
                         onPointerMove={onDragMove}
                         onPointerUp={endDrag}

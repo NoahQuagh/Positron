@@ -6,10 +6,18 @@ export interface DiagramViewport {
     zoom: number;
 }
 
+export interface SelectionBox {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+}
+
 interface DiagramCanvasProps {
     viewport: DiagramViewport;
     onViewportChange: (next: DiagramViewport) => void;
     onCanvasClick?: () => void;
+    onMarqueeSelect?: (box: SelectionBox, additive: boolean) => void;
     onCursorMove?: (worldPos: { x: number; y: number }) => void;
     remoteCursors?: RemoteCursor[];
     isDraggingNode?: boolean;
@@ -23,6 +31,7 @@ export function DiagramCanvas({
                                   viewport,
                                   onViewportChange,
                                   onCanvasClick,
+                                  onMarqueeSelect,
                                   onCursorMove,
                                   remoteCursors = [],
                                   isDraggingNode = false,
@@ -33,9 +42,16 @@ export function DiagramCanvas({
                               }: DiagramCanvasProps) {
     const { pan, zoom } = viewport;
     const [isGrabbing, setIsGrabbing] = useState(false);
+    const [selectionBox, setSelectionBox] = useState<SelectionBox | null>(null);
+
     const isPanningRef = useRef(false);
     const panStartRef = useRef({ x: 0, y: 0 });
     const didPanRef = useRef(false);
+
+    const isSelectingRef = useRef(false);
+    const selectStartWorldRef = useRef({ x: 0, y: 0 });
+    const didSelectBoxRef = useRef(false);
+    const isAdditiveSelectRef = useRef(false);
 
     if (isEmpty && emptyPlaceholder) {
         return (
@@ -44,6 +60,11 @@ export function DiagramCanvas({
             </div>
         );
     }
+
+    const toWorldCoords = (clientX: number, clientY: number, rect: DOMRect) => ({
+        x: (clientX - rect.left - pan.x) / zoom,
+        y: (clientY - rect.top - pan.y) / zoom,
+    });
 
     const handleWheel = (e: WheelEvent<HTMLDivElement>) => {
         e.preventDefault();
@@ -65,38 +86,79 @@ export function DiagramCanvas({
     };
 
     const handlePointerDown = (e: PointerEvent<HTMLDivElement>) => {
-        if (e.button !== 0) return;
-        isPanningRef.current = true;
-        didPanRef.current = false;
-        setIsGrabbing(true);
-        panStartRef.current = { x: e.clientX - pan.x, y: e.clientY - pan.y };
-        e.currentTarget.setPointerCapture(e.pointerId);
+        // Clic droit (2) ou clic molette (1) -> Grab / Pan du canvas
+        if (e.button === 2 || e.button === 1) {
+            e.preventDefault();
+            isPanningRef.current = true;
+            didPanRef.current = false;
+            setIsGrabbing(true);
+            panStartRef.current = { x: e.clientX - pan.x, y: e.clientY - pan.y };
+            e.currentTarget.setPointerCapture(e.pointerId);
+            return;
+        }
+
+        // Clic gauche (0) -> Rectangle de sélection multiple
+        if (e.button === 0) {
+            const rect = e.currentTarget.getBoundingClientRect();
+            const worldPos = toWorldCoords(e.clientX, e.clientY, rect);
+            isSelectingRef.current = true;
+            didSelectBoxRef.current = false;
+            isAdditiveSelectRef.current = e.shiftKey || e.ctrlKey || e.metaKey;
+            selectStartWorldRef.current = worldPos;
+            setSelectionBox({ x: worldPos.x, y: worldPos.y, width: 0, height: 0 });
+            e.currentTarget.setPointerCapture(e.pointerId);
+        }
     };
 
     const handlePointerMove = (e: PointerEvent<HTMLDivElement>) => {
+        const rect = e.currentTarget.getBoundingClientRect();
+        const worldPos = toWorldCoords(e.clientX, e.clientY, rect);
+
         if (onCursorMove) {
-            const rect = e.currentTarget.getBoundingClientRect();
-            onCursorMove({
-                x: (e.clientX - rect.left - pan.x) / zoom,
-                y: (e.clientY - rect.top - pan.y) / zoom,
-            });
+            onCursorMove(worldPos);
         }
 
-        if (!isPanningRef.current) return;
-        didPanRef.current = true;
-        onViewportChange({
-            zoom,
-            pan: {
-                x: e.clientX - panStartRef.current.x,
-                y: e.clientY - panStartRef.current.y,
-            },
-        });
+        if (isPanningRef.current) {
+            didPanRef.current = true;
+            onViewportChange({
+                zoom,
+                pan: {
+                    x: e.clientX - panStartRef.current.x,
+                    y: e.clientY - panStartRef.current.y,
+                },
+            });
+            return;
+        }
+
+        if (isSelectingRef.current) {
+            const start = selectStartWorldRef.current;
+            const x = Math.min(start.x, worldPos.x);
+            const y = Math.min(start.y, worldPos.y);
+            const width = Math.abs(worldPos.x - start.x);
+            const height = Math.abs(worldPos.y - start.y);
+
+            if (width > 3 || height > 3) {
+                didSelectBoxRef.current = true;
+            }
+
+            const box = { x, y, width, height };
+            setSelectionBox(box);
+            if (didSelectBoxRef.current) {
+                onMarqueeSelect?.(box, isAdditiveSelectRef.current);
+            }
+        }
     };
 
     const handlePointerUp = (e: PointerEvent<HTMLDivElement>) => {
         if (isPanningRef.current) {
             isPanningRef.current = false;
             setIsGrabbing(false);
+            e.currentTarget.releasePointerCapture(e.pointerId);
+        }
+
+        if (isSelectingRef.current) {
+            isSelectingRef.current = false;
+            setSelectionBox(null);
             e.currentTarget.releasePointerCapture(e.pointerId);
         }
     };
@@ -109,15 +171,18 @@ export function DiagramCanvas({
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
+            onContextMenu={(e) => e.preventDefault()}
             onClick={() => {
-                if (!didPanRef.current) onCanvasClick?.();
+                if (!didPanRef.current && !didSelectBoxRef.current) {
+                    onCanvasClick?.();
+                }
             }}
             style={{
                 width: "100%",
                 height: "100%",
                 position: "relative",
                 overflow: "hidden",
-                cursor: showGrabbing ? "grabbing" : "grab",
+                cursor: showGrabbing ? "grabbing" : "default",
                 backgroundImage: "radial-gradient(#27272a 1px, transparent 1px)",
                 backgroundSize: `${20 * zoom}px ${20 * zoom}px`,
                 backgroundPosition: `${pan.x}px ${pan.y}px`,
@@ -138,6 +203,22 @@ export function DiagramCanvas({
                 )}
 
                 {children}
+
+                {selectionBox && (selectionBox.width > 0 || selectionBox.height > 0) && (
+                    <div
+                        style={{
+                            position: "absolute",
+                            left: selectionBox.x,
+                            top: selectionBox.y,
+                            width: selectionBox.width,
+                            height: selectionBox.height,
+                            border: `${1.5 / zoom}px dashed #3b82f6`,
+                            backgroundColor: "rgba(59, 130, 246, 0.14)",
+                            pointerEvents: "none",
+                            zIndex: 9998,
+                        }}
+                    />
+                )}
 
                 {remoteCursors.map((c) => (
                     <div

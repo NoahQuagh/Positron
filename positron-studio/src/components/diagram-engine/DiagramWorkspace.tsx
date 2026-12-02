@@ -7,6 +7,7 @@ export interface WorkspaceTab<T extends string> {
 
 interface DiagramWorkspaceProps<TTab extends string = string> {
     toolsSlot: ReactNode;
+    menuBarSlot?: ReactNode;
     tabs?: WorkspaceTab<TTab>[];
     activeTab?: TTab;
     onTabChange?: (tab: TTab) => void;
@@ -20,6 +21,7 @@ interface DiagramWorkspaceProps<TTab extends string = string> {
 
 export function DiagramWorkspace<TTab extends string = string>({
                                                                    toolsSlot,
+                                                                   menuBarSlot,
                                                                    tabs,
                                                                    activeTab,
                                                                    onTabChange,
@@ -57,12 +59,76 @@ export function DiagramWorkspace<TTab extends string = string>({
     };
 
     return (
-        <div style={{ display: "flex", flexDirection: "column", height: "100%", width: "100%", background: "#09090b", color: "#f4f4f5" }}>
-            <div style={{ height: 53, padding: "0 16px", borderBottom: "1px solid #27272a", display: "flex", alignItems: "center", justifyContent: "space-between", background: "#121215", flexShrink: 0 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>{toolsSlot}</div>
+        <div style={{ display: "flex", flexDirection: "column", height: "100%", width: "100%", background: "#09090b", color: "#f4f4f5", overflow: "hidden" }}>
+            {menuBarSlot && (
+                <div
+                    style={{
+                        height: 36,
+                        padding: "0 12px",
+                        borderBottom: "1px solid #27272a",
+                        background: "#121215",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 4,
+                        flexShrink: 0,
+                        zIndex: 30,
+                    }}
+                >
+                    {menuBarSlot}
+                </div>
+            )}
 
-                <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                    <div style={{ display: "flex", alignItems: "center", background: "#18181b", padding: 3, borderRadius: 8, border: "1px solid #27272a", gap: 2 }}>
+            <div style={{ flex: 1, display: "flex", width: "100%", overflow: "hidden" }}>
+                <div style={{ flex: 1, height: "100%", position: "relative", overflow: "hidden" }}>
+                    {children}
+
+                    {toolsSlot && (
+                        <div
+                            onPointerDown={(e) => e.stopPropagation()}
+                            style={{
+                                ...floatingHudStyle,
+                                bottom: 14,
+                                left: "50%",
+                                display:"flex",
+                                gap:8,
+                                transform: "translateX(-50%)",
+                            }}
+                        >
+                            {toolsSlot}
+                        </div>
+                    )}
+
+                    {((tabs && tabs.length > 0 && onTabChange) || rightActionSlot) && (
+                        <div
+                            onPointerDown={(e) => e.stopPropagation()}
+                            style={{
+                                ...floatingHudStyle,
+                                top: 14,
+                                right: 14,
+                            }}
+                        >
+                            {tabs && tabs.length > 0 && onTabChange && (
+                                <div style={{ display: "flex", gap: 2 }}>
+                                    {tabs.map((tab) => (
+                                        <button key={tab.id} onClick={() => onTabChange(tab.id)} style={tabStyle(activeTab === tab.id)}>
+                                            {tab.label}
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+                            {rightActionSlot}
+                        </div>
+                    )}
+
+                    <div
+                        onPointerDown={(e) => e.stopPropagation()}
+                        style={{
+                            ...floatingHudStyle,
+                            bottom: 14,
+                            right: 14,
+                            gap: 2,
+                        }}
+                    >
                         <button onClick={() => adjustZoom(-0.1)} title="Dézoomer" style={zoomBtnStyle}>
                             -
                         </button>
@@ -73,24 +139,6 @@ export function DiagramWorkspace<TTab extends string = string>({
                             +
                         </button>
                     </div>
-
-                    {tabs && tabs.length > 0 && onTabChange && (
-                        <div style={{ display: "flex", background: "#18181b", padding: 3, borderRadius: 8, border: "1px solid #27272a" }}>
-                            {tabs.map((tab) => (
-                                <button key={tab.id} onClick={() => onTabChange(tab.id)} style={tabStyle(activeTab === tab.id)}>
-                                    {tab.label}
-                                </button>
-                            ))}
-                        </div>
-                    )}
-
-                    {rightActionSlot}
-                </div>
-            </div>
-
-            <div style={{ flex: 1, display: "flex", width: "100%", overflow: "hidden" }}>
-                <div style={{ flex: 1, height: "100%", position: "relative", overflow: "hidden" }}>
-                    {children}
                 </div>
 
                 <div
@@ -115,9 +163,23 @@ export function DiagramWorkspace<TTab extends string = string>({
     );
 }
 
+const floatingHudStyle: CSSProperties = {
+    position: "absolute",
+    zIndex: 20,
+    display: "flex",
+    alignItems: "center",
+    gap: 6,
+    padding: 5,
+    borderRadius: 10,
+    background: "rgba(24, 24, 27, 0.88)",
+    backdropFilter: "blur(8px)",
+    border: "1px solid #27272a",
+    boxShadow: "0 8px 24px rgba(0, 0, 0, 0.45)",
+};
+
 const zoomBtnStyle: CSSProperties = {
     padding: "4px 8px",
-    borderRadius: 5,
+    borderRadius: 6,
     border: "none",
     background: "transparent",
     color: "#e4e4e7",
@@ -127,7 +189,7 @@ const zoomBtnStyle: CSSProperties = {
 };
 
 const tabStyle = (active: boolean): CSSProperties => ({
-    padding: "4px 10px",
+    padding: "5px 10px",
     borderRadius: 6,
     border: "none",
     background: active ? "#27272a" : "transparent",

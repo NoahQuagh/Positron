@@ -1,32 +1,35 @@
 import { useState, useRef, type PointerEvent } from "react";
 import type { DiagramViewport } from "./DiagramCanvas";
 
+export interface DraggableNodeItem<TKind extends string = string> {
+    kind: TKind;
+    id: string;
+    x: number;
+    y: number;
+}
+
 export function useNodeDrag<TKind extends string = string>(
     viewport: DiagramViewport,
-    onMove: (kind: TKind, id: string, x: number, y: number) => void
+    onMoveMany: (updates: DraggableNodeItem<TKind>[]) => void
 ) {
     const [isDragging, setIsDragging] = useState(false);
 
     const draggingRef = useRef<{
-        kind: TKind;
-        id: string;
-        offsetX: number;
-        offsetY: number;
+        startClientX: number;
+        startClientY: number;
+        items: DraggableNodeItem<TKind>[];
     } | null>(null);
 
     const startDrag = (
         e: PointerEvent<HTMLElement>,
-        kind: TKind,
-        id: string,
-        currentX: number,
-        currentY: number
+        items: DraggableNodeItem<TKind>[]
     ) => {
+        if (items.length === 0) return;
         setIsDragging(true);
         draggingRef.current = {
-            kind,
-            id,
-            offsetX: (e.clientX - viewport.pan.x) / viewport.zoom - currentX,
-            offsetY: (e.clientY - viewport.pan.y) / viewport.zoom - currentY,
+            startClientX: e.clientX,
+            startClientY: e.clientY,
+            items,
         };
         e.currentTarget.setPointerCapture(e.pointerId);
     };
@@ -34,9 +37,16 @@ export function useNodeDrag<TKind extends string = string>(
     const onDragMove = (e: PointerEvent<HTMLElement>) => {
         const drag = draggingRef.current;
         if (!drag) return;
-        const nextX = (e.clientX - viewport.pan.x) / viewport.zoom - drag.offsetX;
-        const nextY = (e.clientY - viewport.pan.y) / viewport.zoom - drag.offsetY;
-        onMove(drag.kind, drag.id, nextX, nextY);
+        const deltaX = (e.clientX - drag.startClientX) / viewport.zoom;
+        const deltaY = (e.clientY - drag.startClientY) / viewport.zoom;
+
+        onMoveMany(
+            drag.items.map((item) => ({
+                ...item,
+                x: item.x + deltaX,
+                y: item.y + deltaY,
+            }))
+        );
     };
 
     const endDrag = () => {
