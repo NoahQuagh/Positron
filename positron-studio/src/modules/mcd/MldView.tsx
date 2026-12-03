@@ -1,5 +1,5 @@
 import type { MldTable, McdCommentNote, MldCartouche } from "../../types/mcd";
-import type { SqlDialect } from "./sqlGenerator";
+import type { SqlDialect } from "./generator/sqlGenerator.ts";
 import { DiagramCanvas, type DiagramViewport } from "../../components/diagram-engine/DiagramCanvas";
 import { useNodeDrag } from "../../components/diagram-engine/useNodeDrag";
 import { DiagramCommentNode } from "../../components/diagram-engine/DiagramCommentNode";

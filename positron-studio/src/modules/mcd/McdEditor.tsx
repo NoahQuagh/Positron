@@ -10,7 +10,7 @@ import type {
     MldTableOverride,
     CifKind,
 } from "../../types/mcd";
-import { compileMcdToMld, generateSqlFromMcd, type SqlDialect } from "./sqlGenerator";
+import { compileMcdToMld, generateSqlFromMcd, type SqlDialect } from "./generator/sqlGenerator.ts";
 import { McdEntityNode } from "./McdEntityNode";
 import { McdAssocNode } from "./McdAssocNode";
 import { McdInheritanceNode } from "./McdInheritanceNode";
@@ -24,6 +24,12 @@ import { DiagramCanvas, type DiagramViewport, type SelectionBox } from "../../co
 import { useNodeDrag, type DraggableNodeItem } from "../../components/diagram-engine/useNodeDrag";
 import { useCollaborativeDiagram } from "../../components/diagram-engine/useCollaborativeDiagram";
 import { MenuBar, type MenuBarCategory } from "../../components/ui/MenuBar";
+import {downloadWinDesignXml} from "./export/export-xml.ts";
+import {triggerWinDesignXmlImport} from "./import/import-xml.ts";
+import {triggerJsonImport} from "./import/import-json.ts";
+import {downloadMldPdf} from "./export/export-pdf.tsx";
+
+
 
 const uid = () => Math.random().toString(36).slice(2, 9);
 
@@ -780,7 +786,6 @@ export function McdEditor() {
                     id: "new",
                     label: "Nouveau",
                     icon: "ti ti-file-plus",
-                    shortcut: "Ctrl+N",
                     onClick: () =>
                         updateDiagram(() => ({
                             entities: [],
@@ -793,37 +798,105 @@ export function McdEditor() {
                         })),
                 },
                 {
-                    id: "save_json",
-                    label: "Enregistrer (.json)",
+                    id: "save",
+                    label: "Enregistrer",
                     icon: "ti ti-device-floppy",
-                    shortcut: "Ctrl+S",
-                    onClick: () => {
-                        const blob = new Blob([JSON.stringify(diagram, null, 2)], { type: "application/json" });
-                        const url = URL.createObjectURL(blob);
-                        const a = document.createElement("a");
-                        a.href = url;
-                        a.download = "diagramme_mcd.json";
-                        a.click();
-                        URL.revokeObjectURL(url);
-                    },
-                },
-                {
-                    id: "export_sql",
-                    label: `Exporter le script SQL`,
-                    icon: "ti ti-database-export",
-                    onClick: handleDownloadSql,
-                },
-                {
-                    id: "import_sql",
-                    label: `Importer un script SQL`,
-                    icon: "ti ti-database-down",
                     onClick: null,
                 },
                 {
-                    id: "export_pdf",
-                    label: `Exporter le MLD (.pdf)`,
-                    icon: "ti ti-file-type-pdf",
+                    id: "open",
+                    label: "Ouvrir",
+                    icon: "ti ti-cloud-down",
                     onClick: null,
+                },
+                { type: "separator" },
+                {
+                    type: "submenu",
+                    id: "submenu_import",
+                    label: "Importer",
+                    icon: "ti ti-file-import",
+                    subItems: [
+                        {
+                            id: "import_sql",
+                            label: "Script SQL (.sql)",
+                            icon: "ti ti-database-import",
+                            onClick: null,
+                        },
+                        {
+                            id: "import_json",
+                            label: "MCD (.json)",
+                            icon: "ti ti-braces",
+                            onClick: () => {
+                                triggerJsonImport((importedDiagram) => {
+                                    updateDiagram(() => importedDiagram);
+                                    setSelectedItems([]);
+                                    setSelectedMldTableId(null);
+                                    setSelectedMldCommentId(null);
+                                    setLinkingTarget(null);
+                                    setAssocSession(null);
+                                    setCanvasView("mcd");
+                                });
+                            },
+                        },
+                        {
+                            id: "import_xml",
+                            label: "MCD (.xml)",
+                            icon: "ti ti-file-type-xml",
+                            onClick: () => {
+                                triggerWinDesignXmlImport((importedDiagram) => {
+                                    updateDiagram(() => importedDiagram);
+                                    setSelectedItems([]);
+                                    setLinkingTarget(null);
+                                    setAssocSession(null);
+                                    setCanvasView("mcd");
+                                });
+                            },
+                        },
+                    ],
+                },
+                {
+                    type: "submenu",
+                    id: "submenu_export",
+                    label: "Exporter",
+                    icon: "ti ti-file-export",
+                    subItems: [
+                        {
+                            id: "export_sql",
+                            label: "Script SQL (.sql)",
+                            icon: "ti ti-database-export",
+                            onClick: handleDownloadSql,
+                        },
+                        {
+                            id: "export_pdf",
+                            label: "MLD (.pdf)",
+                            icon: "ti ti-file-type-pdf",
+                            onClick: () => {
+                                downloadMldPdf(mldTables, activeCartouche, dialect, "schema_mld.pdf");
+                            },
+                        },
+                        {
+                            id: "export_json",
+                            label: "MCD (.json)",
+                            icon: "ti ti-braces",
+                            onClick: () => {
+                                const blob = new Blob([JSON.stringify(diagram, null, 2)], { type: "application/json" });
+                                const url = URL.createObjectURL(blob);
+                                const a = document.createElement("a");
+                                a.href = url;
+                                a.download = "diagramme_mcd.json";
+                                a.click();
+                                URL.revokeObjectURL(url);
+                            },
+                        },
+                        {
+                            id: "export_xml",
+                            label: "MCD (.xml)",
+                            icon: "ti ti-file-type-xml",
+                            onClick: () => {
+                                downloadWinDesignXml(diagram, "diagramme_windesign.xml");
+                            },
+                        },
+                    ],
                 },
             ],
         },
@@ -835,7 +908,6 @@ export function McdEditor() {
                     id: "select_all",
                     label: "Tout sélectionner",
                     icon: "ti ti-select-all",
-                    shortcut: "Ctrl+A",
                     onClick: () =>
                         setSelectedItems([
                             ...diagram.entities.map((e) => ({ kind: "entity" as const, id: e.id })),
@@ -843,6 +915,44 @@ export function McdEditor() {
                             ...(diagram.inheritances ?? []).map((i) => ({ kind: "inheritance" as const, id: i.id })),
                             ...(diagram.cifs ?? []).map((c) => ({ kind: "cif" as const, id: c.id })),
                         ]),
+                },
+                {
+                    type: "submenu",
+                    id: "new_node",
+                    label: "Ajouter au diagramme",
+                    icon: "ti ti-circle-plus",
+                    subItems:[
+                        {
+                            id: "new_entity",
+                            label: "Entité",
+                            icon: "ti ti-freeze-row",
+                            onClick: (addEntity),
+                        },
+                        {
+                            id: "new_assos",
+                            label: "Association",
+                            icon: "ti ti-connection",
+                            onClick: (handleAssociationToolClick),
+                        },
+                        {
+                            id: "new_inherit",
+                            label: "Héritage",
+                            icon: "ti ti-triangle",
+                            onClick: (addInheritance),
+                        },
+                        {
+                            id: "new_constraint",
+                            label: "Contrainte",
+                            icon: "ti ti-circle-letter-c",
+                            onClick: () => (addCifConstraint("CIF_SPECIALISATION")),
+                        },
+                        {
+                            id: "new_comment",
+                            label: "Commentaire",
+                            icon: "ti ti-note",
+                            onClick: () => (addCommentNote(canvasView)),
+                        },
+                    ]
                 },
                 { type: "separator" },
                 {
@@ -861,21 +971,38 @@ export function McdEditor() {
             label: "Affichage",
             items: [
                 {
-                    id: "view_mcd",
-                    label: "Vue Conceptuelle (MCD)",
-                    checked: canvasView === "mcd",
-                    onClick: () => setCanvasView("mcd"),
+                    type:"submenu",
+                    id: "view_data",
+                    label: "Vue des données",
+                    icon:"ti ti-eye",
+                    subItems:[
+                        {
+                            id: "view_mcd",
+                            label: "Modèle Conceptuel",
+                            checked: canvasView === "mcd",
+                            onClick: () => setCanvasView("mcd"),
+                        },
+                        {
+                            id: "view_mld",
+                            label: "Modèle Logique",
+                            checked: canvasView === "mld",
+                            onClick: () => setCanvasView("mld"),
+                        },
+                    ]
+
                 },
                 {
-                    id: "view_mld",
-                    label: "Vue Logique (MLD)",
-                    checked: canvasView === "mld",
-                    onClick: () => setCanvasView("mld"),
+                    id: "view_sql",
+                    label: "Voir script SQL",
+                    icon:"ti ti-eye",
+                    checked: rightPanel==="sql",
+                    onClick:() => setRightPanel((prev) => (prev === "inspector" ? "sql" : "inspector")),
                 },
                 { type: "separator" },
                 {
                     id: "toggle_cartouche",
                     label: "Cartouche d'infos MLD",
+                    icon:"ti ti-note",
                     checked: activeCartouche.visible,
                     onClick: () => updateCartouche((c) => ({ ...c, visible: !c.visible })),
                 },
@@ -883,7 +1010,6 @@ export function McdEditor() {
                     id: "reset_zoom",
                     label: "Réinitialiser le zoom",
                     icon: "ti ti-zoom-reset",
-                    shortcut: "Ctrl+0",
                     onClick: () => {
                         if (canvasView === "mcd") setMcdViewport({ pan: { x: 0, y: 0 }, zoom: 1 });
                         else setMldViewport({ pan: { x: 0, y: 0 }, zoom: 1 });
@@ -896,16 +1022,30 @@ export function McdEditor() {
             label: "Paramètre",
             items: [
                 {
-                    id: "dialect_mysql",
-                    label: "Dialecte : MySQL / MariaDB",
-                    checked: dialect === "mysql",
-                    onClick: () => setDialect("mysql"),
-                },
-                {
-                    id: "dialect_pg",
-                    label: "Dialecte : PostgreSQL",
-                    checked: dialect === "postgresql",
-                    onClick: () => setDialect("postgresql"),
+                    type:"submenu",
+                    id: "dialect",
+                    label: "Dialecte SQL",
+                    icon:"ti ti-database-code",
+                    subItems:[
+                        {
+                            id: "dialect_mysql",
+                            label:"MySQL",
+                            checked: dialect === "mysql",
+                            onClick: () => setDialect("mysql"),
+                        },
+                        {
+                            id: "dialect_postgresql",
+                            label:"PostgreSQL",
+                            checked: dialect === "postgresql",
+                            onClick: () => setDialect("postgresql"),
+                        },
+                        {
+                            id: "dialect_oracl",
+                            label:"Oracle",
+                            checked: null,
+                            onClick: null,
+                        }
+                    ]
                 },
             ],
         },
@@ -1160,7 +1300,6 @@ export function McdEditor() {
 
     const mcdSvgLayer = (
         <>
-            {/* Liens Associations <-> Entités */}
             {diagram.associations.map((assoc) =>
                 assoc.links.map((link, idx) => {
                     const entity = diagram.entities.find((e) => e.id === link.entityId);
@@ -1311,14 +1450,6 @@ export function McdEditor() {
                 if (canvasView === "mcd") setMcdViewport({ pan: { x: 0, y: 0 }, zoom: 1 });
                 else setMldViewport({ pan: { x: 0, y: 0 }, zoom: 1 });
             }}
-            rightActionSlot={
-                <button
-                    onClick={() => setRightPanel((prev) => (prev === "inspector" ? "sql" : "inspector"))}
-                    style={btnStyle(rightPanel === "sql" ? "#059669" : "#27272a")}
-                >
-                    {rightPanel === "inspector" ? "code SQL →" : "← inspecteur"}
-                </button>
-            }
             inspector={inspectorNode}
         >
             {canvasView === "mld" ? (

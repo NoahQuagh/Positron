@@ -90,7 +90,7 @@ export function ProfilePage() {
                     if (prefRes.langList) setLangList(prefRes.langList);
                 }
             })
-            .catch(() => showToast(t('unable to load profile data'), 'error'))
+            .catch(() => showToast(t('unable to load profile inout'), 'error'))
             .finally(() => {
                 if (isMounted) setLoading(false);
             });
@@ -495,7 +495,7 @@ export function ProfilePage() {
                                 <div className="profile-danger-row">
                                     <div className="profile-danger-text">
                                         <span className="profile-danger-title">{t('delete my account')}</span>
-                                        <span className="profile-danger-desc">{t('this action is irreversible. all your projects and data will be permanently deleted')}.</span>
+                                        <span className="profile-danger-desc">{t('this action is irreversible. all your projects and inout will be permanently deleted')}.</span>
                                     </div>
                                     <button
                                         type="button"

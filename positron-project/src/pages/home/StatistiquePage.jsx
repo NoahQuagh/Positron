@@ -21,9 +21,9 @@ export function StatistiquePage() {
             .then((res) => res.json())
             .then((res) => {
                 if (!res.success) throw new Error(res.message);
-                setProjects(res.data);
+                setProjects(res.inout);
             })
-            .catch(() => setError("an error occurred while loading your statistic data"))
+            .catch(() => setError("an error occurred while loading your statistic inout"))
             .finally(() => setLoading(false));
     }, []);
 

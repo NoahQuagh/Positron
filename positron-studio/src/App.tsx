@@ -75,7 +75,7 @@ function StudioHub() {
   const { user, logout } = useAuth();
   const [activeEditor, setActiveEditor] = useState<EditorMode>(null);
 
-  const displayName = `${user?.firstName ?? ""} ${user?.lastName ?? ""}`.trim() || user?.email;
+  const displayName = `${user?.firstName ?? ""} ${user?.lastName ?? ""}`.trim() || user?.email || "Mode Invité";
 
   if (activeEditor) {
     return (
@@ -118,9 +118,11 @@ function StudioHub() {
           <strong>Positron Studio</strong>
           <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
             <span style={{ fontSize: 14, color: "#a1a1aa" }}>{displayName}</span>
-            <button onClick={logout} style={{ padding: "6px 12px", borderRadius: 6, background: "#27272a", color: "#fff", border: "none", cursor: "pointer" }}>
-              Déconnexion
-            </button>
+            {user && (
+                <button onClick={logout} style={{ padding: "6px 12px", borderRadius: 6, background: "#27272a", color: "#fff", border: "none", cursor: "pointer" }}>
+                  Déconnexion
+                </button>
+            )}
           </div>
         </header>
 
@@ -146,11 +148,7 @@ function StudioHub() {
 }
 
 function Root() {
-  const { isAuthenticated, loading } = useAuth();
-  if (loading) {
-    return <div style={{ minHeight: "100vh", display: "grid", placeItems: "center", background: "#09090b", color: "#fff" }}>Chargement...</div>;
-  }
-  return isAuthenticated ? <StudioHub /> : <LoginView />;
+  return <StudioHub />;
 }
 
 export default function App() {

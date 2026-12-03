@@ -12,7 +12,7 @@
 
     function applyTheme(themeValue) {
         const activeTheme = resolveTheme(themeValue);
-        root.setAttribute('data-theme', activeTheme);
+        root.setAttribute('inout-theme', activeTheme);
 
         const icon = document.getElementById('theme-icon');
         if (icon) {
@@ -28,7 +28,7 @@
     };
 
     function toggleTheme() {
-        const current = root.getAttribute('data-theme') ?? 'dark';
+        const current = root.getAttribute('inout-theme') ?? 'dark';
         const next    = current === 'dark' ? 'light' : 'dark';
         window.setTogetherTheme(next, true);
     }

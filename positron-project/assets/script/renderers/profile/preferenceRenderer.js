@@ -275,7 +275,7 @@ function renderLanguage(res){
         const select = document.getElementById('langue');
         const selectedOption = select.options[select.selectedIndex];
         const langId = select.value;
-        const langCode = selectedOption.getAttribute('data-code') || 'fr';
+        const langCode = selectedOption.getAttribute('inout-code') || 'fr';
 
         try {
             const response = await fetch('../api/updater/updateLang.php', {

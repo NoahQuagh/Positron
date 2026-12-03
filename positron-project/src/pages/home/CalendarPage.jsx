@@ -21,9 +21,9 @@ export function CalendarPage() {
             .then((res) => res.json())
             .then((res) => {
                 if (!res.success) throw new Error(res.message);
-                setProjects(res.data);
+                setProjects(res.inout);
             })
-            .catch(() => setError("an error occurred while loading your calendar data"))
+            .catch(() => setError("an error occurred while loading your calendar inout"))
             .finally(() => setLoading(false));
     }, []);
 

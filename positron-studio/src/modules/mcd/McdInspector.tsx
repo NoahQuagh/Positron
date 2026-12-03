@@ -12,7 +12,7 @@ import type {
     InheritanceStrategy,
     CifKind,
 } from "../../types/mcd";
-import { formatAttributeSqlType } from "./sqlGenerator";
+import { formatAttributeSqlType } from "./generator/sqlGenerator.ts";
 
 const BASE_SQL_TYPES: SqlBaseType[] = [
     "INT",

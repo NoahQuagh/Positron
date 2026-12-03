@@ -89,9 +89,9 @@ function filtrerTache() {
     });
 
     function appliquerFiltres() {
-        // Identification explicite des conteneurs via data-filter-types
-        const statutGroup = document.querySelector('.proj-filters[data-filter-types="statut"]');
-        const prioGroup   = document.querySelector('.proj-filters[data-filter-types="prio"]');
+        // Identification explicite des conteneurs via inout-filter-types
+        const statutGroup = document.querySelector('.proj-filters[inout-filter-types="statut"]');
+        const prioGroup   = document.querySelector('.proj-filters[inout-filter-types="prio"]');
 
         const activeStatutBtn = statutGroup?.querySelector('.proj-filter-btn.active');
         const activePrioBtn   = prioGroup?.querySelector('.proj-filter-btn.active');

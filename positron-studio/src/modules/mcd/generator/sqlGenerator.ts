@@ -5,7 +5,7 @@ import type {
     McdLink,
     MldTable,
     MldColumn,
-} from "../../types/mcd";
+} from "../../../types/mcd.ts";
 
 export type SqlDialect = "mysql" | "postgresql";
 

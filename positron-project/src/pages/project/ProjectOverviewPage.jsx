@@ -57,7 +57,7 @@ export function ProjectOverviewPage() {
             .then((res) => res.json())
             .then((res) => {
                 if (!isMounted) return;
-                if (!res.success) throw new Error(res.message || t('error loading data'));
+                if (!res.success) throw new Error(res.message || t('error loading inout'));
                 setData(res);
             })
             .catch((err) => {
@@ -82,7 +82,7 @@ export function ProjectOverviewPage() {
         return (
             <div className="p-6">
                 <ErrorState
-                    title={t('an error occurred while loading the data')}
+                    title={t('an error occurred while loading the inout')}
                     description={error}
                     onRetry={() => window.location.reload()}
                 />

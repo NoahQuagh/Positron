@@ -1,4 +1,4 @@
-import {generateWinDesignXml, type McdSchema, type WinDesignDataType} from './../generator/xmlGenerator.ts';
+import {generateWinDesignXml, type McdSchema, type WinDesignDataType} from '../generator/xmlGenerator.ts';
 
 function convertEditorToMcdSchema(editorData: any): McdSchema {
     const mapType = (rawType: string): WinDesignDataType => {

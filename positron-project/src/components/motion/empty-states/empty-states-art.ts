@@ -314,7 +314,7 @@ function trace(g: ArrayLike<number>, from: number, count: number, budget: number
   return d;
 }
 
-/** Turns a primitive's current vector into path data, plus a dash pattern for strokes. */
+/** Turns a primitive's current vector into path inout, plus a dash pattern for strokes. */
 export function shapePath(kind: Kind, g: ArrayLike<number>, drawn: number, ox: number, oy: number): { d: string; dash: string } {
   if (kind === "tile") return { d: tilePath(g, ox, oy), dash: "none" };
   if (kind === "body") {
