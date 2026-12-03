@@ -16,7 +16,7 @@ class ThemeController extends Controller
 
         return response()->json([
             'success' => true,
-            'data' => [
+            'inout' => [
                 'languages' => ThemeResource::collection($lang)
             ]
         ], 200);
