@@ -1,14 +1,9 @@
 import { useState, type FormEvent } from "react";
-import { AuthProvider, useAuth, type User } from "./context/AuthContext";
+import { AuthProvider, useAuth} from "./context/AuthContext";
 import { apiFetch } from "./api/client";
 import { McdEditor } from "./modules/mcd/McdEditor";
 
 type EditorMode = "uml" | "mcd" | null;
-
-interface LoginResponse {
-  token: string;
-  user: User | { user: User };
-}
 
 function LoginView() {
   const { login } = useAuth();
@@ -21,18 +16,26 @@ function LoginView() {
     e.preventDefault();
     setError("");
     setLoading(true);
+
     try {
-      const res = await apiFetch<LoginResponse>("/login", {
+      const res = await apiFetch("/login", {
         method: "POST",
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({
+          email,
+          password,
+        }),
       });
-      if (res.success && res.data?.token) {
-        login(res.data.user, res.data.token);
+
+      const token = res.data?.token;
+      const userData = res.data?.user ?? res.data?.[0];
+
+      if (res.success && token && userData) {
+        login(userData, token);
       } else {
-        setError(res.message || "Identifiants invalides.");
+        setError(res.message || "Réponse serveur invalide.");
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erreur de connexion");
+      setError(err.message || "Identifiants incorrects ou erreur serveur.");
     } finally {
       setLoading(false);
     }
@@ -75,7 +78,7 @@ function StudioHub() {
   const { user, logout } = useAuth();
   const [activeEditor, setActiveEditor] = useState<EditorMode>(null);
 
-  const displayName = `${user?.firstName ?? ""} ${user?.lastName ?? ""}`.trim() || user?.email || "Mode Invité";
+  const displayName = `${user?.firstName ?? ""} ${user?.lastName ?? ""}`.trim() || user?.email || "Utilisateur";
 
   if (activeEditor) {
     return (
@@ -118,11 +121,9 @@ function StudioHub() {
           <strong>Positron Studio</strong>
           <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
             <span style={{ fontSize: 14, color: "#a1a1aa" }}>{displayName}</span>
-            {user && (
-                <button onClick={logout} style={{ padding: "6px 12px", borderRadius: 6, background: "#27272a", color: "#fff", border: "none", cursor: "pointer" }}>
-                  Déconnexion
-                </button>
-            )}
+            <button onClick={logout} style={{ padding: "6px 12px", borderRadius: 6, background: "#27272a", color: "#fff", border: "none", cursor: "pointer" }}>
+              Déconnexion
+            </button>
           </div>
         </header>
 
@@ -148,7 +149,17 @@ function StudioHub() {
 }
 
 function Root() {
-  return <StudioHub />;
+  const { isAuthenticated, loading } = useAuth();
+
+  if (loading) {
+    return (
+        <div style={{ minHeight: "100vh", display: "grid", placeItems: "center", background: "#09090b", color: "#fff", fontFamily: "sans-serif" }}>
+          Chargement...
+        </div>
+    );
+  }
+
+  return isAuthenticated ? <StudioHub /> : <LoginView />;
 }
 
 export default function App() {

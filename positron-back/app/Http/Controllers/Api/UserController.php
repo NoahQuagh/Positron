@@ -24,7 +24,7 @@ class UserController extends Controller
 
         return response()->json([
             'success' => true,
-            'inout' => new UserResource($user)
+            'data' => new UserResource($user)
         ], 200);
     }
 
@@ -34,7 +34,7 @@ class UserController extends Controller
 
         return response()->json([
             'success' => true,
-            'inout' => [
+            'data' => [
                 'dashboard' => $dashboardService->getDashboardForUser($user)
             ]
         ], 200);
@@ -46,7 +46,7 @@ class UserController extends Controller
 
         return response()->json([
             'success' => true,
-            'inout' => [
+            'data' => [
                 'contributions' => ProjectResource::collection($user->getContributions())
             ]
         ], 200);
@@ -58,7 +58,7 @@ class UserController extends Controller
 
         return response()->json([
             'success' => true,
-            'inout' => [
+            'data' => [
                 'projects' => ProjectResource::collection($user->getOwnedProjects())
             ]
         ], 200);
@@ -70,7 +70,7 @@ class UserController extends Controller
 
         return response()->json([
             'success' => true,
-            'inout' => [
+            'data' => [
                 'tasks' => TaskResource::collection($user->getAssignedTasks())
             ]
         ], 200);
@@ -82,7 +82,7 @@ class UserController extends Controller
 
         return response()->json([
             'success' => true,
-            'inout' => [
+            'data' => [
                 'notifications' => NotificationResource::collection($user->getUserNotifications())
             ]
         ], 200);

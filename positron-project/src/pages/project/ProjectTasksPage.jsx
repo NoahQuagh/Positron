@@ -42,7 +42,7 @@ export function ProjectTasksPage() {
         fetch(`/api/loader/loadProject.php?project=${encodeURIComponent(projectId)}`, { credentials: 'include' })
             .then(res => res.json())
             .then(res => {
-                if (!res.success) throw new Error(res.message || t('error loading inout'));
+                if (!res.success) throw new Error(res.message || t('error loading data'));
                 setData(res.data);
                 setAllTasks(res.data.tasks || []);
             })
@@ -101,7 +101,7 @@ export function ProjectTasksPage() {
     }, [allTasks, searchQuery, activeFilters]);
 
     if (loading) return <div className="section-loading-center p-8"><LoadingSpinner caption={t('loading')} /></div>;
-    if (error) return <div className="p-6"><ErrorState title={t('an error occurred while loading the inout')} description={error} onRetry={fetchTasks} /></div>;
+    if (error) return <div className="p-6"><ErrorState title={t('an error occurred while loading the data')} description={error} onRetry={fetchTasks} /></div>;
 
     return (
         <article className="w-full flex flex-col gap-4">

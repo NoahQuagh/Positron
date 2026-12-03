@@ -14,7 +14,7 @@ class RessourceController extends Controller
 
         return response()->json([
             'success' => true,
-            'inout' => [
+            'data' => [
                 'ressource' => RessourceResource::collection($res)
             ]
         ], 200);

@@ -27,12 +27,12 @@ document.addEventListener("DOMContentLoaded", function() {
 
         if (!verticalView || !horizontalView) return;
 
-        const currentView = this.getAttribute('inout-view');
+        const currentView = this.getAttribute('data-view');
 
         if (currentView === 'vertical') {
             verticalView.style.display = 'none';
             horizontalView.style.display = 'block';
-            this.setAttribute('inout-view', 'horizontal');
+            this.setAttribute('data-view', 'horizontal');
 
             const icon = this.querySelector('i');
             if (icon) icon.className = 'ti ti-layout-bottombar';
@@ -42,7 +42,7 @@ document.addEventListener("DOMContentLoaded", function() {
         } else {
             horizontalView.style.display = 'none';
             verticalView.style.display = 'block';
-            this.setAttribute('inout-view', 'vertical');
+            this.setAttribute('data-view', 'vertical');
 
             const icon = this.querySelector('i');
             if (icon) icon.className = 'ti ti-layout-sidebar';

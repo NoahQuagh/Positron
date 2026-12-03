@@ -28,6 +28,8 @@ import {downloadWinDesignXml} from "./export/export-xml.ts";
 import {triggerWinDesignXmlImport} from "./import/import-xml.ts";
 import {triggerJsonImport} from "./import/import-json.ts";
 import {downloadMldPdf} from "./export/export-pdf.tsx";
+import {apiFetch} from "../../../../positron-project/src/api/client";
+import { OpenDiagramModal } from "./../../components/ui/modal/openDiagramModal.tsx";
 
 
 
@@ -132,6 +134,10 @@ export function McdEditor() {
     const [canvasView, setCanvasView] = useState<CanvasViewMode>("mcd");
     const [rightPanel, setRightPanel] = useState<RightPanelMode>("inspector");
     const [copied, setCopied] = useState<boolean>(false);
+    const [diagramUuid, setDiagramUuid] = useState<string | null>(null);
+    const [isSaving, setIsSaving] = useState<boolean>(false);
+    const [isPublic, setIsPublic] = useState<boolean>(false);
+    const [isOpenModalOpen, setIsOpenModalOpen] = useState<boolean>(false);
 
     const [mcdViewport, setMcdViewport] = useState<DiagramViewport>({ pan: { x: 0, y: 0 }, zoom: 1 });
     const [mldViewport, setMldViewport] = useState<DiagramViewport>({ pan: { x: 0, y: 0 }, zoom: 1 });
@@ -515,6 +521,7 @@ export function McdEditor() {
             comments: (prev.comments ?? []).filter((c) => !commentIds.has(c.id)),
         }));
 
+
         if (linkingTarget && (inhIds.has(linkingTarget.id) || cifIds.has(linkingTarget.id))) {
             setLinkingTarget(null);
         }
@@ -776,6 +783,65 @@ export function McdEditor() {
         a.click();
         URL.revokeObjectURL(url);
     };
+    const saveDiagram = async () => {
+        if (isSaving) return;
+        setIsSaving(true);
+
+        try {
+            const res = await apiFetch("/diagrams/mcd", {
+                method: "POST",
+                body: JSON.stringify({
+                    diagram_uuid: diagramUuid,
+                    diagram_title: activeCartouche.title || "Sans titre",
+                    diagram_description: activeCartouche.description || "Vide",
+                    diagram_type: 1,
+                    diagram,
+                    diagram_isPublic: isPublic,
+                }),
+            });
+
+            if (res?.data?.sdi_uuid) {
+                setDiagramUuid(res.data.sdi_uuid);
+            }
+        } catch (err) {
+            console.error("Erreur lors de l'enregistrement :", err);
+            alert(err instanceof Error ? err.message : "Impossible d'enregistrer le diagramme.");
+        } finally {
+            setIsSaving(false);
+        }
+    };
+
+    const resetDiagram = () => {
+        updateDiagram(() => ({
+            entities: [],
+            associations: [],
+            inheritances: [],
+            cifs: [],
+            comments: [],
+            mldCartouche: DEFAULT_CARTOUCHE,
+            mldOverrides: {},
+        }));
+        setDiagramUuid(null);
+    }
+
+    const loadDiagramByUuid = async (uuid: string) => {
+        const res = await apiFetch(`/diagrams/mcd/${uuid}`);
+        const record = res?.data;
+
+        if (!record || !record.sdi_diagram) {
+            throw new Error("Données du diagramme invalides.");
+        }
+
+        updateDiagram(() => record.sdi_diagram);
+        setDiagramUuid(record.sdi_uuid);
+        setIsPublic(Boolean(record.sdi_is_public));
+        setSelectedItems([]);
+        setSelectedMldTableId(null);
+        setSelectedMldCommentId(null);
+        setLinkingTarget(null);
+        setAssocSession(null);
+        setCanvasView("mcd");
+    };
 
     const mcdMenus: MenuBarCategory[] = [
         {
@@ -786,28 +852,19 @@ export function McdEditor() {
                     id: "new",
                     label: "Nouveau",
                     icon: "ti ti-file-plus",
-                    onClick: () =>
-                        updateDiagram(() => ({
-                            entities: [],
-                            associations: [],
-                            inheritances: [],
-                            cifs: [],
-                            comments: [],
-                            mldCartouche: DEFAULT_CARTOUCHE,
-                            mldOverrides: {},
-                        })),
+                    onClick: () =>resetDiagram()
                 },
                 {
                     id: "save",
                     label: "Enregistrer",
                     icon: "ti ti-device-floppy",
-                    onClick: null,
+                    onClick: () => saveDiagram(),
                 },
                 {
                     id: "open",
                     label: "Ouvrir",
                     icon: "ti ti-cloud-down",
-                    onClick: null,
+                    onClick: () => setIsOpenModalOpen(true),
                 },
                 { type: "separator" },
                 {
@@ -1427,6 +1484,7 @@ export function McdEditor() {
     const mldComments = (diagram.comments ?? []).filter((c) => c.view === "mld");
 
     return (
+        <>
         <DiagramWorkspace<CanvasViewMode>
             toolsSlot={mcdTools}
             menuBarSlot={mcdMenuBar}
@@ -1580,6 +1638,12 @@ export function McdEditor() {
                 </DiagramCanvas>
             )}
         </DiagramWorkspace>
+        <OpenDiagramModal
+            isOpen={isOpenModalOpen}
+            currentUuid={diagramUuid}
+            onClose={() => setIsOpenModalOpen(false)}
+            onSelectDiagram={loadDiagramByUuid}
+        /></>
     );
 }
 

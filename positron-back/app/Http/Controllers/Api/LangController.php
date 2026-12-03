@@ -16,7 +16,7 @@ class LangController extends Controller
 
         return response()->json([
             'success' => true,
-            'inout' => [
+            'data' => [
                 'languages' => LangResource::collection($lang)
             ]
         ], 200);

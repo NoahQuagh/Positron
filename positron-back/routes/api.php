@@ -6,6 +6,7 @@
 //php artisan serve
 
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\DiagramController;
 use App\Http\Controllers\Api\LangController;
 use App\Http\Controllers\Api\ProjectController;
 use App\Http\Controllers\Api\RessourceController;
@@ -16,12 +17,12 @@ use Illuminate\Support\Facades\Route;
 
 Route::post('/login', [AuthController::class, 'login']);
 
-$authMiddleware = !app()->isLocal()
+$authMiddleware = app()->isLocal()
     ? [DevAutoLogin::class]
     : ['auth:sanctum'];
 
 Route::middleware($authMiddleware)->group(function () {
-    Route::get('/logout', [AuthController::class, 'logout']);
+    Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/me', [AuthController::class, 'me']);
 
     Route::get('/me/dashboard', [UserController::class, 'dashboard']);
@@ -39,9 +40,9 @@ Route::middleware($authMiddleware)->group(function () {
     Route::get('/app/ressource', [RessourceController::class, 'show']);
     Route::delete('/projects/{uuid}', [ProjectController::class, 'destroy']);
 
-    Route::get('/diagram/mcd/{uuid}',[DiagramController::class, 'findMcdByUuid']);//un diagram mcd du current user
-    Route::get('/diagram/mcd',[DiagramController::class, 'findAll']);
-    Route::post('/diagram/mcd',[DiagramController::class, 'saveDiagram']);//save ou creer un diagram du current user avec les infos dans le body
-    Route::delete('/diagram/mcd/{uuid}',[DiagramController::class, 'delDiagram']);//suprime me diagram uuid du current user
+    Route::get('/diagrams/mcd/{uuid}', [DiagramController::class, 'show']);
+    Route::get('/diagrams/mcd', [DiagramController::class, 'index']);
+    Route::post('/diagrams/mcd', [DiagramController::class, 'saveDiagram']);
+    Route::delete('/diagrams/mcd/{uuid}', [DiagramController::class, 'destroy']);
 });
 

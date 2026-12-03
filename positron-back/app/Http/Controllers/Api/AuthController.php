@@ -32,7 +32,7 @@ class AuthController extends Controller
 
         return response()->json([
             'success' => true,
-            'inout'    => [
+            'data'    => [
                 'token' => $token,
                 new UserResource($user),
             ],
@@ -50,7 +50,7 @@ class AuthController extends Controller
 
         return response()->json([
             'success' => true,
-            'inout'    =>  new UserResource($user),
+            'data'    =>  new UserResource($user),
         ], 200);
     }
 

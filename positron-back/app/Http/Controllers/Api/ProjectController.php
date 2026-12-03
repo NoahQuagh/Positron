@@ -30,7 +30,7 @@ class ProjectController extends Controller
 
         return response()->json([
             'success' => true,
-            'inout' =>
+            'data' =>
                 new ProjectResource($project)
         ], 200);
     }
