@@ -30,6 +30,8 @@ import {triggerJsonImport} from "./import/import-json.ts";
 import {downloadMldPdf} from "./export/export-pdf.tsx";
 import {apiFetch} from "../../../../positron-project/src/api/client";
 import { OpenDiagramModal } from "./../../components/ui/modal/openDiagramModal.tsx";
+import {useAuth} from "../../context/AuthContext.tsx";
+import {ShareDiagramModal} from "../../components/ui/modal/ShareDiagramModal.tsx";
 
 
 
@@ -120,8 +122,6 @@ const rectsIntersect = (a: SelectionBox, b: SelectionBox) =>
     a.y + a.height >= b.y;
 
 export function McdEditor() {
-    const { diagram, updateDiagram, remoteCursors, broadcastCursor } =
-        useCollaborativeDiagram<McdDiagram>(INITIAL_DIAGRAM);
 
     const [selectedItems, setSelectedItems] = useState<SelectedItem[]>([{ kind: "entity", id: "ent_client" }]);
     const [selectedMldTableId, setSelectedMldTableId] = useState<string | null>(null);
@@ -138,11 +138,34 @@ export function McdEditor() {
     const [isSaving, setIsSaving] = useState<boolean>(false);
     const [isPublic, setIsPublic] = useState<boolean>(false);
     const [isOpenModalOpen, setIsOpenModalOpen] = useState<boolean>(false);
+    const [isShareModalOpen, setIsShareModalOpen] = useState<boolean>(false);
 
     const [mcdViewport, setMcdViewport] = useState<DiagramViewport>({ pan: { x: 0, y: 0 }, zoom: 1 });
     const [mldViewport, setMldViewport] = useState<DiagramViewport>({ pan: { x: 0, y: 0 }, zoom: 1 });
 
     const baseSelectionRef = useRef<SelectedItem[]>([]);
+
+    const { user } = useAuth();
+    const currentUserId = String(user?.use_id ?? user?.id ?? "");
+    const currentUserName = `${user?.firstName ?? ""} ${user?.lastName ?? ""}`.trim() || user?.email || "Utilisateur";
+
+    const { diagram, updateDiagram, remoteCursors, broadcastCursor, members } =
+        useCollaborativeDiagram<McdDiagram>(INITIAL_DIAGRAM, {
+            roomId: diagramUuid,
+            userId: currentUserId,
+            userName: currentUserName,
+            userColor: "#3b82f6",
+        });
+
+    useEffect(() => {
+        const params = new URLSearchParams(window.location.search);
+        const sharedUuid = params.get("diagram");
+        if (sharedUuid) {
+            loadDiagramByUuid(sharedUuid).catch((err) => {
+                console.error("Impossible de rejoindre le diagramme partagé :", err);
+            });
+        }
+    }, []);
 
     const { isDragging, startDrag, onDragMove, endDrag } = useNodeDrag<
         "entity" | "association" | "inheritance" | "cif" | "comment"
@@ -712,6 +735,11 @@ export function McdEditor() {
         }));
     };
 
+    const handleToggleSharePublic = async (nextPublic: boolean) => {
+        setIsPublic(nextPublic);
+        await saveDiagram(nextPublic);
+    };
+
     const updateAssociation = (id: string, updater: (a: McdAssociation) => McdAssociation) => {
         updateDiagram((prev) => ({
             ...prev,
@@ -783,33 +811,6 @@ export function McdEditor() {
         a.click();
         URL.revokeObjectURL(url);
     };
-    const saveDiagram = async () => {
-        if (isSaving) return;
-        setIsSaving(true);
-
-        try {
-            const res = await apiFetch("/diagrams/mcd", {
-                method: "POST",
-                body: JSON.stringify({
-                    diagram_uuid: diagramUuid,
-                    diagram_title: activeCartouche.title || "Sans titre",
-                    diagram_description: activeCartouche.description || "Vide",
-                    diagram_type: 1,
-                    diagram,
-                    diagram_isPublic: isPublic,
-                }),
-            });
-
-            if (res?.data?.sdi_uuid) {
-                setDiagramUuid(res.data.sdi_uuid);
-            }
-        } catch (err) {
-            console.error("Erreur lors de l'enregistrement :", err);
-            alert(err instanceof Error ? err.message : "Impossible d'enregistrer le diagramme.");
-        } finally {
-            setIsSaving(false);
-        }
-    };
 
     const resetDiagram = () => {
         updateDiagram(() => ({
@@ -822,7 +823,43 @@ export function McdEditor() {
             mldOverrides: {},
         }));
         setDiagramUuid(null);
+        window.history.replaceState({}, "", window.location.pathname);
     }
+
+    const saveDiagram = async (overridePublic?: boolean) => {
+        if (isSaving) return null;
+        setIsSaving(true);
+        const nextPublic = overridePublic !== undefined ? overridePublic : isPublic;
+
+        try {
+            const res = await apiFetch("/diagrams/mcd", {
+                method: "POST",
+                body: JSON.stringify({
+                    diagram_uuid: diagramUuid,
+                    diagram_title: activeCartouche.title || "Sans titre",
+                    diagram_description: activeCartouche.description || "Vide",
+                    diagram_type: 1,
+                    diagram,
+                    diagram_isPublic: nextPublic,
+                }),
+            });
+
+            const savedUuid = res?.data?.sdi_uuid;
+            if (savedUuid) {
+                setDiagramUuid(savedUuid);
+                const url = new URL(window.location.href);
+                url.searchParams.set("diagram", savedUuid);
+                window.history.replaceState({}, "", url.toString());
+            }
+            return savedUuid ?? diagramUuid;
+        } catch (err) {
+            console.error("Erreur lors de l'enregistrement :", err);
+            alert(err instanceof Error ? err.message : "Impossible d'enregistrer le diagramme.");
+            return null;
+        } finally {
+            setIsSaving(false);
+        }
+    };
 
     const loadDiagramByUuid = async (uuid: string) => {
         const res = await apiFetch(`/diagrams/mcd/${uuid}`);
@@ -841,6 +878,9 @@ export function McdEditor() {
         setLinkingTarget(null);
         setAssocSession(null);
         setCanvasView("mcd");
+        const url = new URL(window.location.href);
+        url.searchParams.set("diagram", record.sdi_uuid);
+        window.history.replaceState({}, "", url.toString());
     };
 
     const mcdMenus: MenuBarCategory[] = [
@@ -892,6 +932,9 @@ export function McdEditor() {
                                     setLinkingTarget(null);
                                     setAssocSession(null);
                                     setCanvasView("mcd");
+                                    setDiagramUuid(null);
+                                    setIsPublic(false);
+                                    window.history.replaceState({}, "", window.location.pathname);
                                 });
                             },
                         },
@@ -906,6 +949,9 @@ export function McdEditor() {
                                     setLinkingTarget(null);
                                     setAssocSession(null);
                                     setCanvasView("mcd");
+                                    setDiagramUuid(null);
+                                    setIsPublic(false);
+                                    window.history.replaceState({}, "", window.location.pathname);
                                 });
                             },
                         },
@@ -1483,11 +1529,64 @@ export function McdEditor() {
     const mcdComments = (diagram.comments ?? []).filter((c) => c.view === "mcd");
     const mldComments = (diagram.comments ?? []).filter((c) => c.view === "mld");
 
+    const collabActionSlot = (
+        <div style={{ display: "flex", alignItems: "center", gap: 6, marginLeft: 4 }}>
+            {/* Pastilles des collaborateurs connectés */}
+            {members.length > 0 && (
+                <div style={{ display: "flex", alignItems: "center", paddingLeft: 4 }}>
+                    {members.slice(0, 4).map((m, idx) => (
+                        <span
+                            key={m.id}
+                            title={m.name}
+                            style={{
+                                width: 24,
+                                height: 24,
+                                borderRadius: "50%",
+                                background: m.color || "#3b82f6",
+                                border: "2px solid #18181b",
+                                marginLeft: idx === 0 ? 0 : -6,
+                                display: "grid",
+                                placeItems: "center",
+                                fontSize: 10,
+                                fontWeight: 700,
+                                color: "#fff",
+                            }}
+                        >
+                        {m.name.slice(0, 2).toUpperCase()}
+                    </span>
+                    ))}
+                </div>
+            )}
+
+            <button
+                type="button"
+                onClick={() => setIsShareModalOpen(true)}
+                style={{
+                    padding: "5px 10px",
+                    borderRadius: 6,
+                    border: "none",
+                    background: isPublic ? "#16a34a" : "#2563eb",
+                    color: "#fff",
+                    fontSize: 12,
+                    fontWeight: 600,
+                    cursor: "pointer",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 5,
+                }}
+            >
+                <i className={isPublic ? "ti ti-world" : "ti ti-share"} />
+                <span>{isPublic ? "Partagé" : "Partager"}</span>
+            </button>
+        </div>
+    );
+
     return (
         <>
         <DiagramWorkspace<CanvasViewMode>
             toolsSlot={mcdTools}
             menuBarSlot={mcdMenuBar}
+            rightActionSlot={collabActionSlot}
             tabs={[
                 { id: "mcd", label: "MCD" },
                 { id: "mld", label: "MLD" },
@@ -1643,7 +1742,17 @@ export function McdEditor() {
             currentUuid={diagramUuid}
             onClose={() => setIsOpenModalOpen(false)}
             onSelectDiagram={loadDiagramByUuid}
-        /></>
+        />
+        <ShareDiagramModal
+            isOpen={isShareModalOpen}
+            diagramUuid={diagramUuid}
+            isPublic={isPublic}
+            isSaving={isSaving}
+            members={members}
+            onClose={() => setIsShareModalOpen(false)}
+            onTogglePublic={handleToggleSharePublic}
+        />
+        </>
     );
 }
 

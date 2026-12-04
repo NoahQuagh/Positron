@@ -26,8 +26,8 @@ function LoginView() {
         }),
       });
 
-      const token = res.data?.token;
-      const userData = res.data?.user ?? res.data?.[0];
+      const token = (res.data as {token?: string})?.token;
+      const userData = (res.data as {user?: any})?.user ?? res.data?.[0];
 
       if (res.success && token && userData) {
         login(userData, token);
@@ -76,7 +76,10 @@ function LoginView() {
 
 function StudioHub() {
   const { user, logout } = useAuth();
-  const [activeEditor, setActiveEditor] = useState<EditorMode>(null);
+  const [activeEditor, setActiveEditor] = useState<EditorMode>(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get("diagram") ? "mcd" : null;
+  });
 
   const displayName = `${user?.firstName ?? ""} ${user?.lastName ?? ""}`.trim() || user?.email || "Utilisateur";
 

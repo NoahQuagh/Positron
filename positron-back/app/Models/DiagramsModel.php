@@ -60,10 +60,13 @@ class DiagramsModel extends Model
         ]);
     }
 
-    public function updateDiagram(string $uuid, int $ownerId, array $data): ?self
+    public function updateDiagram(string $uuid, int $userId, array $data): ?self
     {
         $diagram = $this->where('sdi_uuid', $uuid)
-            ->where('sdi_owner_id', $ownerId)
+            ->where(function ($q) use ($userId) {
+                $q->where('sdi_owner_id', $userId)
+                    ->orWhere('sdi_is_public', true);
+            })
             ->first();
 
         if (!$diagram) {
@@ -77,7 +80,7 @@ class DiagramsModel extends Model
                 : $diagram->sdi_description,
             'sdi_diagram'     => $data['sdi_diagram'] ?? $diagram->sdi_diagram,
             'sdi_is_public'   => $data['sdi_is_public'] ?? $diagram->sdi_is_public,
-            'sdi_version'     => $diagram->sdi_version + 0.1,
+            'sdi_version'     => $diagram->sdi_version + 1,
             'updated_at'      => now(),
         ]);
 
