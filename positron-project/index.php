@@ -6,9 +6,9 @@ require_once __DIR__ . '/config/lang_php.php';
 <head>
     <meta charset="UTF-8">
     <title>Together</title>
-    <link rel="stylesheet" href="assets/style/paletteStyle.css">
-    <link rel="stylesheet" href="assets/style/navigation/footer.css">
-    <link rel="stylesheet" href="assets/style/acceuil.css">
+    <link rel="stylesheet" href="../shared/style/project/paletteStyle.css">
+    <link rel="stylesheet" href="../shared/style/project/navigation/footer.css">
+    <link rel="stylesheet" href="../shared/style/project/acceuil.css">
     <link rel="icon" type="image/png" href="assets/logo/logoheader.png">
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Syne:wght@700;800&family=DM+Sans:opsz,wght@9..40,300;9..40,400;9..40,500&display=swap"
           rel="stylesheet">

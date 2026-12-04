@@ -3,7 +3,7 @@ import {Blobatar} from "@blobatar/react";
 import {idle, sad, thinking} from "blobatar/expression";
 import "blobatar/motion.css";
 import "blobatar/gaze.css";
-import './../../../assets/style/tools/loader.css';
+import '../../../../shared/style/project/tools/loader.css';
 
 
 export function ErrorMessage({

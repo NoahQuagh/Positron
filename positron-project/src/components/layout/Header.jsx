@@ -1,7 +1,7 @@
 import React from 'react';
 import {Link, useNavigate} from 'react-router-dom';
 import {useSidebar} from '../motion/animated-sidebar';
-import './../../../assets/style/navigation/header.css';
+import '../../../../shared/style/project/navigation/header.css';
 import {Breadcrumb} from "./Breadcrumb.jsx";
 import {CustomAvatar} from "../ui/CustomAvatar.jsx";
 import {MorphingSearch} from "@/components/motion/morphing-search.jsx";

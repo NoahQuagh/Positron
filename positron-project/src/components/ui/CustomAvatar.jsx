@@ -33,7 +33,7 @@ export function CustomAvatar({
                                  size = "md",
                                  className = "",
                                  src,
-                                 path= '/assets/uploads/avatars/',
+                                 path = `${import.meta.env.BASE_URL}assets/uploads/avatars/`,
                                  name = 'Utilisateur',
                                  mode = 'imgOnly',
                                  role = 'utilisateur',

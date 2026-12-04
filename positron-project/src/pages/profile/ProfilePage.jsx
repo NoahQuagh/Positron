@@ -3,7 +3,7 @@ import { useTranslation } from '@/context/LanguageContext';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/ui/ToastNotification';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import '../../../assets/style/profile/profile.css';
+import '../../../../shared/style/project/profile/profile.css';
 import {CustomAvatar} from "@/components/ui/CustomAvatar.jsx";
 
 export function ProfilePage() {
@@ -189,7 +189,7 @@ export function ProfilePage() {
             .then((res) => res.json())
             .then((data) => {
                 if (data.success) {
-                    window.location.href = '/login';
+                    window.location.href = `${import.meta.env.BASE_URL}login`;
                 } else {
                     showToast(t('impossible action'), 'error', data.message);
                 }

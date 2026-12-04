@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import { fileURLToPath, URL } from "node:url";
 
 export default defineConfig({
+    base: '/project/',
     plugins: [react()],
     resolve: {
         alias: {
@@ -10,10 +11,11 @@ export default defineConfig({
         },
     },
     server: {
-        port: 3000,
+        port: 5175,
+        strictPort: true,
         proxy: {
             '/api': {
-                target: 'http://127.0.0.1/together',
+                target: 'http://127.0.0.1:8000',
                 changeOrigin: true,
                 secure: false,
             },

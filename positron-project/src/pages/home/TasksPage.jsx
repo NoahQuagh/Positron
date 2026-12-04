@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from '../../context/LanguageContext';
-import './../../../assets/style/home/myTasks.css';
+import '../../../../shared/style/project/home/myTasks.css';
 import { LoadingSpinner } from "../../components/ui/LoadingSpinner.jsx";
 import { ErrorState } from "@/components/common/ErrorState.jsx";
 import { EmptyStateContainer } from "@/components/common/EmptyStateContainer.jsx";

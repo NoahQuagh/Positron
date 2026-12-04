@@ -1,5 +1,5 @@
 import React from "react";
-import '../../../assets/style/ui/KpiCardStyle.css'
+import '../../../../shared/style/project/ui/KpiCardStyle.css'
 
 export function KpiCard({ icon, colorClass, value, label ,statLabel,stat}) {
     return (

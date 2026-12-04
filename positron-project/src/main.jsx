@@ -1,8 +1,8 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App.jsx';
-import './../assets/style/paletteStyle.css';
-import './../assets/style/home/home.css';
+import '../../shared/style/project/paletteStyle.css';
+import '../../shared/style/project/home/home.css';
 import {LanguageProvider} from "./context/LanguageContext.jsx";
 
 

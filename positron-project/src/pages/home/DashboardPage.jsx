@@ -4,7 +4,7 @@ import { KpiCard } from "../../components/ui/KpiCard";
 import { DashBlock } from "../../components/ui/DashBlock";
 import {ErrorMessage} from "../../components/ui/ErrorMessage.jsx";
 import {LoadingSpinner} from "../../components/ui/LoadingSpinner.jsx";
-import './../../../assets/style/home/dashBoard.css';
+import '../../../../shared/style/project/home/dashBoard.css';
 import {useToolbox} from "../../hooks/useToolbox.js";
 import { useTranslation } from '../../context/LanguageContext';
 import {ErrorState} from "@/components/common/ErrorState.jsx";

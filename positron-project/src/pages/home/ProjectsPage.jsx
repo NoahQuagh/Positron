@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useTranslation } from '../../context/LanguageContext';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { FolderProjectItem } from '../../components/ui/FolderProjectItem.jsx';
-import './../../../assets/style/home/myproject.css';
+import '../../../../shared/style/project/home/myproject.css';
 import { useToast } from "@/components/ui/ToastNotification.jsx";
 import { ErrorState } from "@/components/common/ErrorState.jsx";
 import { EmptyStateContainer } from "@/components/common/EmptyStateContainer.jsx";

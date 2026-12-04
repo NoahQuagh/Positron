@@ -13,7 +13,7 @@ import {
     AnimatedSidebarFooter,
     AnimatedSidebarRail,
 } from "../motion/animated-sidebar";
-import './../../../assets/style/navigation/sidebar.css';
+import '../../../../shared/style/project/navigation/sidebar.css';
 import {AppLogo} from "@/components/ui/AppLogo.jsx";
 
 const DEFAULT_USER = { id: 0, name: 'Invité Utilisateur', email: 'guest@together.com', avatarUrl: '' };

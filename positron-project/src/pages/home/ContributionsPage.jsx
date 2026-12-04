@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from '../../context/LanguageContext';
 import { FolderProjectItem } from '../../components/ui/FolderProjectItem';
-import './../../../assets/style/home/myproject.css';
+import '../../../../shared/style/project/home/myproject.css';
 import { LoadingSpinner } from "../../components/ui/LoadingSpinner.jsx";
 import { ErrorState } from "@/components/common/ErrorState.jsx";
 import { EmptyStateContainer } from "@/components/common/EmptyStateContainer.jsx";

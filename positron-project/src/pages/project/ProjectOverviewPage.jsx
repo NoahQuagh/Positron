@@ -11,7 +11,7 @@ import {
     ResourceItem
 } from '@/components/ui/OverviewCards';
 
-import '@/../assets/style/project/projectOverview.css';
+import '../../../../shared/style/project/project/projectOverview.css';
 
 import {
     Chart as ChartJS,

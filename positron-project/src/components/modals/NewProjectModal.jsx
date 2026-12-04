@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import './../../../assets/style/project/newProjectModal.css';
-import './../../../assets/style/tools/modal-dialog.css';
+import '../../../../shared/style/project/project/newProjectModal.css';
+import '../../../../shared/style/project/tools/modal-dialog.css';
 import { Modal } from "./Modal.jsx";
 import { useTranslation } from "../../context/LanguageContext.jsx";
 import {Tabs} from "@/components/ui/Tabs.jsx";

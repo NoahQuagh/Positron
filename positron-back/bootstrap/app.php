@@ -14,6 +14,12 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
     )
+    ->withRouting(
+        then: function () {
+            Route::prefix('auth')
+                ->group(base_path('routes/auth.php'));
+        },
+    )
     ->withMiddleware(function (Middleware $middleware) {
         $middleware->prependToPriorityList(
             Authenticate::class,

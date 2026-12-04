@@ -1,6 +1,6 @@
 import React from "react";
 import { useToolbox } from "@/hooks/useToolbox";
-import '../../../assets/style/ui/TasksCardStyleUser.css';
+import '../../../../shared/style/project/ui/TasksCardStyleUser.css';
 
 export function TasksCardUser({ task, onClickTask }) {
     const { formatDateTime } = useToolbox();

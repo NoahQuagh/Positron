@@ -1,6 +1,6 @@
 import React from 'react';
 import { useTranslation } from '../../context/LanguageContext';
-import '../../../assets/style/tools/zone-travaux.css'
+import '../../../../shared/style/project/tools/zone-travaux.css'
 
 export function WorkInProgress() {
     const { t } = useTranslation();

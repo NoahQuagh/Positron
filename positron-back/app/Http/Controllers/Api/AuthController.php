@@ -12,8 +12,11 @@ class AuthController extends Controller
 {
     public function login(Request $request)
     {
+        if(getenv('DISABLE_DEFAULT_LOGIN') === 'true') {
+            return response()->json(['message' => 'Default login is disabled'], 403);
+        }
         $credentials = $request->validate([
-            'email'    => ['required', 'email'],
+            'email' => ['required', 'email'],
             'password' => ['required', 'string'],
         ]);
 
@@ -32,7 +35,7 @@ class AuthController extends Controller
 
         return response()->json([
             'success' => true,
-            'data'    => [
+            'data' => [
                 'token' => $token,
                 new UserResource($user),
             ],
@@ -50,7 +53,7 @@ class AuthController extends Controller
 
         return response()->json([
             'success' => true,
-            'data'    =>  new UserResource($user),
+            'data' => new UserResource($user),
         ], 200);
     }
 
@@ -62,5 +65,28 @@ class AuthController extends Controller
             'success' => true,
             'message' => 'Déconnexion réussie.',
         ], 200);
+    }
+
+    public function details(Request $request)
+    {
+        return response()->json([
+            'success' => true,
+            'availableWays' => [
+                'oidc' => getenv('OIDC_ENABLED') === "true",
+                'classicLogin' => getenv('DISABLE_DEFAULT_LOGIN') !== "true",
+                'registration' => getenv('DISABLE_DEFAULT_REGISTRATION') !== "true",
+            ]
+        ], 200);
+    }
+
+    public function oicdDetails(Request $request)
+    {
+        return response()->json([
+            'success' => true,
+            'oidcDetails' => [
+                'vendorName' => getenv('OIDC_VENDOR_NAME') === false ? null : getenv('OIDC_VENDOR_NAME'),
+                'isEnabled' => getenv('OIDC_ENABLED') === "true",
+            ]
+        ]);
     }
 }

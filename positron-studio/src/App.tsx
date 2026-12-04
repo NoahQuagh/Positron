@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { AuthProvider, useAuth} from "./context/AuthContext";
 import { apiFetch } from "./api/client";
 import { McdEditor } from "./modules/mcd/McdEditor";
+import type {UserAuthDTO} from "../../shared/types/user.ts";
 
 type EditorMode = "uml" | "mcd" | null;
 
@@ -26,8 +27,8 @@ function LoginView() {
         }),
       });
 
-      const token = res.data?.token;
-      const userData = res.data?.user ?? res.data?.[0];
+      const token = (res.data as UserAuthDTO)?.token;
+      const userData = (res.data as UserAuthDTO)?.user ?? res.data?.[0];
 
       if (res.success && token && userData) {
         login(userData, token);

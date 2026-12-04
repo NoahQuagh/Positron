@@ -9,8 +9,8 @@ import { ProjectTaskDetailModal } from '@/components/modals/ProjectTaskDetailMod
 import { ProjectTaskModifyModal } from '@/components/modals/ProjectTaskModifyModal';
 import { TaskFilterDropdown } from '@/components/ui/TaskFilterDropdown.jsx';
 
-import '@/../assets/style/project/projectTasksList.css';
-import '@/../assets/style/project/projectApp.css';
+import '../../../../shared/style/project/project/projectTasksList.css';
+import '../../../../shared/style/project/project/projectApp.css';
 
 export function ProjectTasksPage() {
     const { t } = useTranslation();
