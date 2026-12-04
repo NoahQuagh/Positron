@@ -35,4 +35,20 @@ return [
         ],
     ],
 
+    'auth' => [
+        'disable_default_login' => filter_var(env('DISABLE_DEFAULT_LOGIN', false), FILTER_VALIDATE_BOOLEAN),
+        'disable_default_registration' => filter_var(env('DISABLE_DEFAULT_REGISTRATION', false), FILTER_VALIDATE_BOOLEAN),
+    ],
+
+    'oidc' => [
+        'enabled' => filter_var(env('OIDC_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
+        'vendor_name' => env('OIDC_VENDOR_NAME'),
+        'client_id' => env('OIDC_CLIENT_ID'),
+        'client_secret' => env('OIDC_CLIENT_SECRET'),
+        'provider_url' => env('OIDC_PROVIDER_URL'),
+        'callback_route' => env('OIDC_CALLBACK_ROUTE'),
+        'scopes' => env('OIDC_SCOPES', 'openid profile email'),
+        'verify_ssl' => filter_var(env('OIDC_VERIFY', env('APP_ENV') !== 'local'), FILTER_VALIDATE_BOOLEAN),
+    ],
+
 ];

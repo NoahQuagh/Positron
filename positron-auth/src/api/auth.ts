@@ -1,10 +1,11 @@
 import axios from 'axios'
 import {useLogger} from "@/composable/useLogger.ts";
 import type LoginWaysDTO from "@shared/types/login.ts";
+import type { OidcDetailsDTO } from "@shared/types/login.ts";
 
 const logger = useLogger('AuthAPI')
 
-const BACK_URL = import.meta.env.MODE === 'development' ? 'http://localhost:3000/api' : import.meta.env.VITE_ARKTIS_IDP_URL
+const BACK_URL = import.meta.env.MODE === 'development' ? 'http://localhost:8000' : import.meta.env.VITE_ARKTIS_IDP_URL
 
 if (import.meta.env.MODE === 'development') {
   logger.log('BACKEND URL:', BACK_URL)
@@ -38,11 +39,14 @@ api.interceptors.response.use(
   }
 )
 
-export const usersService = {
+export const authService = {
   async getLoginWays(): Promise<LoginWaysDTO> {
-    return new Promise(async (resolve, reject) => {
-      const response = await api.get('/auth/details')
-      resolve(response.data)
-    })
+    const { data } = await api.get<LoginWaysDTO>('/auth/details')
+    return data
+  },
+
+  async getOidcDetails(): Promise<OidcDetailsDTO> {
+    const { data } = await api.get<OidcDetailsDTO>('/auth/oidc')
+    return data
   },
 }

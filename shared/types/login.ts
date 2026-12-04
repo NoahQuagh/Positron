@@ -4,5 +4,14 @@ export default interface LoginWaysDTO {
         oidc: boolean;
         classicLogin: boolean;
         registration: boolean;
-    }
+    };
+}
+
+export interface OidcDetailsDTO {
+    success: boolean;
+    oidcDetails: {
+        vendorName: string | null;
+        isEnabled: boolean;
+        redirectUrl: string | null;
+    };
 }

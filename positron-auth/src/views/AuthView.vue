@@ -1,12 +1,18 @@
-
 <script setup>
 import '@shared/style/login.css'
 import '@shared/style/project/paletteStyle.css'
 import '@shared/style/project/tools/logo.css'
-import {usersService} from "@/api/auth.ts";
 import {useAuthStore} from "@/store/auth.ts";
+import {storeToRefs} from "pinia";
+import {onMounted} from "vue";
 
 const authStore = useAuthStore()
+const {availableWays, oidcVendorName, waysLoading, waysError} = storeToRefs(authStore)
+
+onMounted(() => {
+  authStore.fetchAvailableWays()
+  console.log('availableWays', availableWays.value)
+})
 </script>
 
 <template>
@@ -64,8 +70,9 @@ const authStore = useAuthStore()
         <div class="auth-stage" id="authStage" data-active="login">
           <div class="auth-form-wrap" id="fLogin" data-form="login">
             <div class="auth-form-head">
-              <div style="width: 140px; height: 140px; margin: 0 auto 20px auto;">
+              <div style="width: 140px; height: 140px; margin: 0 auto 20px auto; background: red; border-radius: 20px; display: flex; align-items: center; justify-content: center;">
                 <!-- Emplacement de l'avatar (Blobatar) -->
+                <p style="color: white;">Logo</p>
               </div>
               <div class="titleForm">
                 <p class="auth-eyebrow">Connexion</p>
@@ -73,7 +80,7 @@ const authStore = useAuthStore()
               </div>
             </div>
 
-            <form class="auth-form">
+            <form class="auth-form" v-if="availableWays?.classicLogin || false">
               <div class="auth-field">
                 <label for="login-email">E-mail</label>
                 <div class="auth-input-wrap">
@@ -128,7 +135,18 @@ const authStore = useAuthStore()
               </button>
             </form>
 
-            <div class="auth-switch-row">
+            <div v-if="availableWays?.oidc || false" style="width: 100%;">
+              <button type="submit" class="auth-btn-submit">
+                <span>Se connecter avec {{ oidcVendorName }}</span>
+                <i class="ti ti-arrow-right" aria-hidden="true"></i>
+              </button>
+            </div>
+
+            <div v-if="((availableWays?.oidc || false) && (availableWays?.registration || false) && (availableWays?.classicLogin || false)) === true">
+              <p class="signature">Aucun moyen de connection n'est enregistré. Contactez l'administrateur.</p>
+            </div>
+
+            <div class="auth-switch-row" v-if="availableWays?.registration || false">
               <span>Pas encore de compte ?</span>
               <button type="button" class="auth-switch-btn">
                 Créer un compte

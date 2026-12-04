@@ -1,0 +1,14 @@
+{
+  "name": "positron-workspace",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "proxy": "node scripts/dev-proxy.mjs",
+    "dev:auth": "npm --prefix positron-auth run dev",
+    "dev:studio": "npm --prefix positron-studio run dev",
+    "dev:project": "npm --prefix positron-project run dev",
+    "build": "npm --prefix positron-auth run build && npm --prefix positron-studio run build && npm --prefix positron-project run build"
+  }
+}

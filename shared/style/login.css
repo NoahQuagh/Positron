@@ -402,6 +402,7 @@ body {
     margin-top: 0.25rem;
     position: relative;
     overflow: hidden;
+    width: 100%;
     &::before {
         content: '';
         position: absolute;

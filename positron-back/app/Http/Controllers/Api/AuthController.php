@@ -12,7 +12,7 @@ class AuthController extends Controller
 {
     public function login(Request $request)
     {
-        if(getenv('DISABLE_DEFAULT_LOGIN') === 'true') {
+        if (config('services.auth.disable_default_login')) {
             return response()->json(['message' => 'Default login is disabled'], 403);
         }
         $credentials = $request->validate([
@@ -72,21 +72,10 @@ class AuthController extends Controller
         return response()->json([
             'success' => true,
             'availableWays' => [
-                'oidc' => getenv('OIDC_ENABLED') === "true",
-                'classicLogin' => getenv('DISABLE_DEFAULT_LOGIN') !== "true",
-                'registration' => getenv('DISABLE_DEFAULT_REGISTRATION') !== "true",
-            ]
+                'oidc' => (bool) config('services.oidc.enabled'),
+                'classicLogin' => ! (bool) config('services.auth.disable_default_login'),
+                'registration' => ! (bool) config('services.auth.disable_default_registration'),
+            ],
         ], 200);
-    }
-
-    public function oicdDetails(Request $request)
-    {
-        return response()->json([
-            'success' => true,
-            'oidcDetails' => [
-                'vendorName' => getenv('OIDC_VENDOR_NAME') === false ? null : getenv('OIDC_VENDOR_NAME'),
-                'isEnabled' => getenv('OIDC_ENABLED') === "true",
-            ]
-        ]);
     }
 }

@@ -18,6 +18,9 @@ return Application::configure(basePath: dirname(__DIR__))
         then: function () {
             Route::prefix('auth')
                 ->group(base_path('routes/auth.php'));
+
+            Route::prefix('api/auth')
+                ->group(base_path('routes/auth.php'));
         },
     )
     ->withMiddleware(function (Middleware $middleware) {
