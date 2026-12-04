@@ -63,7 +63,7 @@ export function DiagramWorkspace<TTab extends string = string>({
             {menuBarSlot && (
                 <div
                     style={{
-                        height: 36,
+                        height: 40,
                         padding: "0 12px",
                         borderBottom: "1px solid #27272a",
                         background: "#121215",
@@ -72,11 +72,14 @@ export function DiagramWorkspace<TTab extends string = string>({
                         gap: 4,
                         flexShrink: 0,
                         zIndex: 30,
+                        justifyContent:"space-between"
                     }}
                 >
-                    {menuBarSlot}
+                    {menuBarSlot}{rightActionSlot}
                 </div>
             )}
+
+
 
             <div style={{ flex: 1, display: "flex", width: "100%", overflow: "hidden" }}>
                 <div style={{ flex: 1, height: "100%", position: "relative", overflow: "hidden" }}>
@@ -116,7 +119,6 @@ export function DiagramWorkspace<TTab extends string = string>({
                                     ))}
                                 </div>
                             )}
-                            {rightActionSlot}
                         </div>
                     )}
 

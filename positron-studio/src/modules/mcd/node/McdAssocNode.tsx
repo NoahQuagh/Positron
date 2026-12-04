@@ -5,6 +5,7 @@ interface McdAssocNodeProps {
     association: McdAssociation;
     isSelected: boolean;
     isLinkingMode: boolean;
+    isDragging?: boolean;
     onPointerDown: (e: PointerEvent<HTMLDivElement>, id: string, x: number, y: number) => void;
     onPointerMove: (e: PointerEvent<HTMLDivElement>) => void;
     onPointerUp: () => void;
@@ -15,6 +16,7 @@ export function McdAssocNode({
                                  isSelected,
                                  isLinkingMode,
                                  onPointerDown,
+                                 isDragging = false,
                                  onPointerMove,
                                  onPointerUp,
                              }: McdAssocNodeProps) {
@@ -37,6 +39,7 @@ export function McdAssocNode({
                 cursor: "inherit",
                 userSelect: "none",
                 textAlign: "center",
+                transition: isDragging ? "none" : "left 45ms linear, top 45ms linear",
             }}
         >
             <div style={{ fontWeight: 700, fontSize: 13, color: "var(--color-text-node-assos)" }}>{association.name}</div>

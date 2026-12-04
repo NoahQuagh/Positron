@@ -1,13 +1,14 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import * as Y from "yjs";
 import { createEchoInstance } from "../../api/echo";
-//php artisan reverb:start --debug
+
 export interface RemoteCursor {
     userId: string;
+    tabId: string;
     name: string;
     color: string;
     x: number;
     y: number;
+    updatedAt: number;
 }
 
 export interface CollaboratorMember {
@@ -21,24 +22,25 @@ export interface CollaborativeOptions {
     userId?: string;
     userName?: string;
     userColor?: string;
+    maxEditors?: number;
 }
 
-// Encodage / décodage Base64 pour transporter les updates binaires Yjs dans Reverb
-function uint8ToBase64(bytes: Uint8Array): string {
-    let binary = "";
-    for (let i = 0; i < bytes.byteLength; i++) {
-        binary += String.fromCharCode(bytes[i]);
-    }
-    return btoa(binary);
+export interface UpdateDiagramOptions {
+    /** Force l'envoi immédiat sans attendre la fenêtre de throttle (ex: fin de drag, édition texte) */
+    immediate?: boolean;
 }
 
-function base64ToUint8(base64: string): Uint8Array {
-    const binary = atob(base64);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) {
-        bytes[i] = binary.charCodeAt(i);
+const CURSOR_THROTTLE_MS = 35; // ~28 Hz réseau -> lissé à 60+ FPS en CSS
+const PATCH_THROTTLE_MS = 45;  // ~22 Hz réseau pendant un drag continu
+const CURSOR_TTL_MS = 4000;
+
+function getTabId(): string {
+    let tabId = sessionStorage.getItem("mcd_collab_tab_id");
+    if (!tabId) {
+        tabId = `tab_${Math.random().toString(36).slice(2, 10)}`;
+        sessionStorage.setItem("mcd_collab_tab_id", tabId);
     }
-    return bytes;
+    return tabId;
 }
 
 export function useCollaborativeDiagram<TState extends Record<string, any>>(
@@ -48,158 +50,225 @@ export function useCollaborativeDiagram<TState extends Record<string, any>>(
     const [state, setState] = useState<TState>(initialState);
     const [remoteCursors, setRemoteCursors] = useState<RemoteCursor[]>([]);
     const [members, setMembers] = useState<CollaboratorMember[]>([]);
+    const [isReadOnly, setIsReadOnly] = useState<boolean>(false);
 
-    const ydocRef = useRef<Y.Doc | null>(null);
     const channelRef = useRef<any>(null);
-    const lastCursorSentRef = useRef<number>(0);
+    const tabIdRef = useRef<string>(getTabId());
 
-    const roomId = options?.roomId;
+    // Refs pour le throttling réseau
+    const lastCursorSentRef = useRef<number>(0);
+    const lastPatchSentRef = useRef<number>(0);
+    const pendingPatchRef = useRef<Partial<TState>>({});
+    const patchTimerRef = useRef<number | null>(null);
 
     const latestStateRef = useRef<TState>(state);
     latestStateRef.current = state;
 
+    const maxEditors = options?.maxEditors ?? 10;
 
+    const userMetaRef = useRef({
+        userId: options?.userId || "",
+        userName: options?.userName || "Collaborateur",
+        userColor: options?.userColor || "#3b82f6",
+    });
+    userMetaRef.current = {
+        userId: options?.userId || "",
+        userName: options?.userName || "Collaborateur",
+        userColor: options?.userColor || "#3b82f6",
+    };
+
+    const roomId = options?.roomId;
+
+    // Purge immédiate des patchs accumulés vers Reverb
+    const flushPendingPatch = useCallback(() => {
+        if (patchTimerRef.current !== null) {
+            window.clearTimeout(patchTimerRef.current);
+            patchTimerRef.current = null;
+        }
+
+        const channel = channelRef.current;
+        const patch = pendingPatchRef.current;
+        if (!channel || !roomId || Object.keys(patch).length === 0) return;
+
+        pendingPatchRef.current = {};
+        lastPatchSentRef.current = performance.now();
+
+        channel.whisper("diagram-patch", {
+            senderTabId: tabIdRef.current,
+            patch,
+        });
+    }, [roomId]);
+
+    // Nettoyage des curseurs inactifs (> 4s)
+    useEffect(() => {
+        const interval = window.setInterval(() => {
+            const now = Date.now();
+            setRemoteCursors((prev) => prev.filter((c) => now - c.updatedAt < CURSOR_TTL_MS));
+        }, 1500);
+        return () => window.clearInterval(interval);
+    }, []);
 
     useEffect(() => {
         if (!roomId) {
             setRemoteCursors([]);
             setMembers([]);
+            setIsReadOnly(false);
             return;
         }
 
-        const ydoc = new Y.Doc();
-        ydocRef.current = ydoc;
-        const yRoot = ydoc.getMap<any>("diagram");
-
-        ydoc.transact(() => {
-            Object.entries(latestStateRef.current).forEach(([key, value]) => {
-                yRoot.set(key, structuredClone(value));
-            });
-        }, "init");
-
-        // Initialise le Y.Doc avec l'état chargé depuis Laravel
-        ydoc.transact(() => {
-            Object.entries(initialState).forEach(([key, value]) => {
-                yRoot.set(key, structuredClone(value));
-            });
-        }, "init");
-
+        const myTabId = tabIdRef.current;
         const echo = createEchoInstance();
         const channel = echo.join(`diagram.${roomId}`);
         channelRef.current = channel;
 
-        // 1. Gestion des membres connectés sur le diagramme
         channel
             .here((users: CollaboratorMember[]) => {
                 setMembers(users);
-                // Demande aux pairs déjà présents leur état Yjs le plus récent
-                channel.whisper("yjs-sync-request", {
-                    requesterId: options?.userId,
-                });
+                setIsReadOnly(users.length > maxEditors);
+
+                if (users.length > 1) {
+                    channel.whisper("diagram-sync-request", {
+                        requesterTabId: myTabId,
+                    });
+                }
             })
             .joining((user: CollaboratorMember) => {
-                setMembers((prev) => [...prev.filter((u) => u.id !== user.id), user]);
+                setMembers((prev) => {
+                    const next = [...prev.filter((u) => u.id !== user.id), user];
+                    setIsReadOnly(next.length > maxEditors);
+                    return next;
+                });
             })
             .leaving((user: CollaboratorMember) => {
-                setMembers((prev) => prev.filter((u) => u.id !== user.id));
-                setRemoteCursors((prev) => prev.filter((c) => c.userId !== user.id));
+                setMembers((prev) => {
+                    const next = prev.filter((u) => u.id !== user.id);
+                    setIsReadOnly(next.length > maxEditors);
+                    return next;
+                });
+                setRemoteCursors((prev) => prev.filter((c) => c.userId !== String(user.id)));
             });
 
-        // 2. Réception d'une demande de synchro par un nouvel arrivant
-        channel.listenForWhisper("yjs-sync-request", () => {
-            const fullUpdate = Y.encodeStateAsUpdate(ydoc);
-            channel.whisper("yjs-update", {
-                update: uint8ToBase64(fullUpdate),
-            });
-        });
-
-        // 3. Application des modifications Yjs reçues d'un collaborateur
-        channel.listenForWhisper("yjs-update", (payload: { update: string }) => {
-            if (!payload?.update) return;
-            Y.applyUpdate(ydoc, base64ToUint8(payload.update), "remote");
-        });
-
-        // 4. Réception des curseurs distants
-        channel.listenForWhisper("cursor-move", (cursor: RemoteCursor) => {
-            if (!cursor?.userId || cursor.userId === options?.userId) return;
-            setRemoteCursors((prev) => {
-                const others = prev.filter((c) => c.userId !== cursor.userId);
-                return [...others, cursor];
+        channel.listenForWhisper("diagram-sync-request", (payload: { requesterTabId?: string }) => {
+            if (payload?.requesterTabId === myTabId) return;
+            channel.whisper("diagram-full-sync", {
+                senderTabId: myTabId,
+                state: latestStateRef.current,
             });
         });
 
-        // 5. Envoi des updates locales vers Reverb + mise à jour du state React
-        const handleDocUpdate = (update: Uint8Array, origin: unknown) => {
-            if (origin !== "remote" && origin !== "init") {
-                channel.whisper("yjs-update", {
-                    update: uint8ToBase64(update),
+        channel.listenForWhisper("diagram-full-sync", (payload: { senderTabId?: string; state?: TState }) => {
+            if (!payload?.state || payload.senderTabId === myTabId) return;
+            latestStateRef.current = payload.state;
+            setState(payload.state);
+        });
+
+        channel.listenForWhisper(
+            "diagram-patch",
+            (payload: { senderTabId?: string; patch?: Partial<TState> }) => {
+                if (!payload?.patch || payload.senderTabId === myTabId) return;
+                setState((prev) => {
+                    const merged = { ...prev, ...payload.patch };
+                    latestStateRef.current = merged;
+                    return merged;
                 });
             }
+        );
 
-            const next = {} as TState;
-            yRoot.forEach((value, key) => {
-                (next as any)[key] = value;
+        channel.listenForWhisper("cursor-move", (cursor: RemoteCursor) => {
+            if (!cursor?.tabId || cursor.tabId === myTabId) return;
+            setRemoteCursors((prev) => {
+                const others = prev.filter((c) => c.tabId !== cursor.tabId);
+                return [...others, { ...cursor, updatedAt: Date.now() }];
             });
-            if (Object.keys(next).length > 0) {
-                setState((prev) => ({ ...prev, ...next }));
-            }
-        };
+        });
 
-        ydoc.on("update", handleDocUpdate);
+        channel.listenForWhisper("cursor-leave", (payload: { tabId?: string }) => {
+            if (!payload?.tabId) return;
+            setRemoteCursors((prev) => prev.filter((c) => c.tabId !== payload.tabId));
+        });
+
+        const handleBeforeUnload = () => {
+            flushPendingPatch();
+            channel.whisper("cursor-leave", { tabId: myTabId });
+        };
+        window.addEventListener("beforeunload", handleBeforeUnload);
 
         return () => {
-            ydoc.off("update", handleDocUpdate);
+            window.removeEventListener("beforeunload", handleBeforeUnload);
+            if (patchTimerRef.current !== null) {
+                window.clearTimeout(patchTimerRef.current);
+                patchTimerRef.current = null;
+            }
+            channel.whisper("cursor-leave", { tabId: myTabId });
             echo.leave(`diagram.${roomId}`);
             echo.disconnect();
-            ydoc.destroy();
-            ydocRef.current = null;
             channelRef.current = null;
         };
-    }, [roomId]);
+    }, [roomId, maxEditors, flushPendingPatch]);
 
-    // Mutation atomique appelée par McdEditor (déplacement, ajout entité, etc.)
+    // Mutation locale instantanée + diffusion réseau throttlée (ou immédiate)
     const updateDiagram = useCallback(
-        (updater: (prev: TState) => TState) => {
-            setState((prev) => {
-                const next = updater(prev);
-                const ydoc = ydocRef.current;
+        (updater: (prev: TState) => TState, updateOptions?: UpdateDiagramOptions) => {
+            if (isReadOnly) return;
 
-                if (ydoc && roomId) {
-                    const yRoot = ydoc.getMap<any>("diagram");
-                    ydoc.transact(() => {
-                        (Object.keys(next) as (keyof TState)[]).forEach((key) => {
-                            if (prev[key] !== next[key]) {
-                                yRoot.set(key as string, structuredClone(next[key]));
-                            }
-                        });
-                    }, "local");
+            const prev = latestStateRef.current;
+            const next = updater(prev);
+            latestStateRef.current = next;
+            setState(next);
+
+            if (!channelRef.current || !roomId) return;
+
+            let hasChanges = false;
+            (Object.keys(next) as (keyof TState)[]).forEach((key) => {
+                if (prev[key] !== next[key]) {
+                    pendingPatchRef.current[key] = next[key];
+                    hasChanges = true;
                 }
-
-                return next;
             });
+
+            if (!hasChanges) return;
+
+            if (updateOptions?.immediate) {
+                flushPendingPatch();
+                return;
+            }
+
+            const now = performance.now();
+            const elapsed = now - lastPatchSentRef.current;
+
+            if (elapsed >= PATCH_THROTTLE_MS) {
+                flushPendingPatch();
+            } else if (patchTimerRef.current === null) {
+                patchTimerRef.current = window.setTimeout(
+                    flushPendingPatch,
+                    PATCH_THROTTLE_MS - elapsed
+                );
+            }
         },
-        [roomId]
+        [roomId, isReadOnly, flushPendingPatch]
     );
 
-    // Diffusion du curseur via Reverb Whisper (~30 FPS)
     const broadcastCursor = useCallback(
         (worldPos: { x: number; y: number }) => {
             const channel = channelRef.current;
-            if (!channel || !roomId || !options?.userId) return;
+            const meta = userMetaRef.current;
+            if (!channel || !roomId) return;
 
             const now = performance.now();
-            if (now - lastCursorSentRef.current < 33) return;
+            if (now - lastCursorSentRef.current < CURSOR_THROTTLE_MS) return;
             lastCursorSentRef.current = now;
 
             channel.whisper("cursor-move", {
-                userId: options.userId,
-                name: options.userName || "Collaborateur",
-                color: options.userColor || "#3b82f6",
+                userId: meta.userId,
+                tabId: tabIdRef.current,
+                name: meta.userName,
+                color: meta.userColor,
                 x: worldPos.x,
                 y: worldPos.y,
+                updatedAt: Date.now(),
             });
         },
-        [roomId, options?.userId, options?.userName, options?.userColor]
+        [roomId]
     );
 
     return {
@@ -208,5 +277,7 @@ export function useCollaborativeDiagram<TState extends Record<string, any>>(
         remoteCursors,
         broadcastCursor,
         members,
+        isReadOnly,
+        flushPendingPatch,
     };
 }

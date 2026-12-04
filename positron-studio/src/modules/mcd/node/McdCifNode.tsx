@@ -5,6 +5,7 @@ interface McdCifNodeProps {
     cif: McdCifConstraint;
     isSelected: boolean;
     isLinkingMode: boolean;
+    isDragging?: boolean;
     onPointerDown: (e: PointerEvent<HTMLDivElement>, id: string, x: number, y: number) => void;
     onPointerMove: (e: PointerEvent<HTMLDivElement>) => void;
     onPointerUp: () => void;
@@ -21,6 +22,7 @@ export function McdCifNode({
                                isSelected,
                                isLinkingMode,
                                onPointerDown,
+                               isDragging = false,
                                onPointerMove,
                                onPointerUp,
                            }: McdCifNodeProps) {
@@ -56,6 +58,7 @@ export function McdCifNode({
                 flexDirection: "column",
                 alignItems: "center",
                 gap: 2,
+                transition: isDragging ? "none" : "left 45ms linear, top 45ms linear",
             }}
         >
             <span style={{ fontSize: 11, fontWeight: 800, color: meta.color, letterSpacing: "0.04em" }}>

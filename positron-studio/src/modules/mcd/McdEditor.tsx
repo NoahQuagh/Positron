@@ -146,15 +146,18 @@ export function McdEditor() {
     const baseSelectionRef = useRef<SelectedItem[]>([]);
 
     const { user } = useAuth();
-    const currentUserId = String(user?.use_id ?? user?.id ?? "");
+    const currentUserId = String(
+        user?.use_id ?? user?.id ?? user?.user_id ?? ""
+    );
     const currentUserName = `${user?.firstName ?? ""} ${user?.lastName ?? ""}`.trim() || user?.email || "Utilisateur";
 
-    const { diagram, updateDiagram, remoteCursors, broadcastCursor, members } =
+    const { diagram, updateDiagram, remoteCursors, broadcastCursor, members, isReadOnly, flushPendingPatch } =
         useCollaborativeDiagram<McdDiagram>(INITIAL_DIAGRAM, {
             roomId: diagramUuid,
             userId: currentUserId,
             userName: currentUserName,
             userColor: "#3b82f6",
+            maxEditors: 10,
         });
 
     useEffect(() => {
@@ -745,6 +748,11 @@ export function McdEditor() {
             ...prev,
             associations: prev.associations.map((a) => (a.id === id ? updater(a) : a)),
         }));
+    };
+
+    const handleNodePointerUp = () => {
+        endDrag();
+        flushPendingPatch();
     };
 
     const updateInheritance = (id: string, updater: (i: McdInheritance) => McdInheritance) => {
@@ -1668,15 +1676,18 @@ export function McdEditor() {
                                         ?.entityIds.includes(entity.id) ?? false
                                         : false;
 
+
+
                         return (
                             <McdEntityNode
                                 key={entity.id}
                                 entity={entity}
                                 isSelected={isItemSelected("entity", entity.id)}
                                 isLinkSource={isLinkedToTarget}
+                                isDragging={isDragging}
                                 onPointerDown={(e, id, x, y) => handleNodePointerDown(e, "entity", id, x, y)}
                                 onPointerMove={onDragMove}
-                                onPointerUp={endDrag}
+                                onPointerUp={handleNodePointerUp}
                             />
                         );
                     })}
@@ -1696,7 +1707,8 @@ export function McdEditor() {
                             }
                             onPointerDown={(e, id, x, y) => handleNodePointerDown(e, "association", id, x, y)}
                             onPointerMove={onDragMove}
-                            onPointerUp={endDrag}
+                            isDragging={isDragging}
+                            onPointerUp={handleNodePointerUp}
                         />
                     ))}
 
@@ -1708,7 +1720,8 @@ export function McdEditor() {
                             isLinkingMode={linkingTarget?.kind === "inheritance" && linkingTarget.id === inh.id}
                             onPointerDown={(e, id, x, y) => handleNodePointerDown(e, "inheritance", id, x, y)}
                             onPointerMove={onDragMove}
-                            onPointerUp={endDrag}
+                            isDragging={isDragging}
+                            onPointerUp={handleNodePointerUp}
                         />
                     ))}
 
@@ -1720,7 +1733,8 @@ export function McdEditor() {
                             isLinkingMode={linkingTarget?.kind === "cif" && linkingTarget.id === cif.id}
                             onPointerDown={(e, id, x, y) => handleNodePointerDown(e, "cif", id, x, y)}
                             onPointerMove={onDragMove}
-                            onPointerUp={endDrag}
+                            isDragging={isDragging}
+                            onPointerUp={handleNodePointerUp}
                         />
                     ))}
 
