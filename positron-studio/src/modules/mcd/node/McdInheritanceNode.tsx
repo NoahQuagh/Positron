@@ -1,5 +1,5 @@
 import type { PointerEvent } from "react";
-import type { McdInheritance } from "../../types/mcd";
+import type { McdInheritance } from "../../../types/mcd.ts";
 
 interface McdInheritanceNodeProps {
     inheritance: McdInheritance;

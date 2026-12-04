@@ -1,5 +1,5 @@
 import type { PointerEvent } from "react";
-import type { CifKind, McdCifConstraint } from "../../types/mcd";
+import type { CifKind, McdCifConstraint } from "../../../types/mcd.ts";
 
 interface McdCifNodeProps {
     cif: McdCifConstraint;

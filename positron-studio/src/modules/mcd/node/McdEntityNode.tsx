@@ -1,5 +1,5 @@
 import type { PointerEvent } from "react";
-import type { McdEntity } from "../../types/mcd";
+import type { McdEntity } from "../../../types/mcd.ts";
 
 interface McdEntityNodeProps {
     entity: McdEntity;

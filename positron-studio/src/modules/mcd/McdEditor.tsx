@@ -11,13 +11,13 @@ import type {
     CifKind,
 } from "../../types/mcd";
 import { compileMcdToMld, generateSqlFromMcd, type SqlDialect } from "./generator/sqlGenerator.ts";
-import { McdEntityNode } from "./McdEntityNode";
-import { McdAssocNode } from "./McdAssocNode";
-import { McdInheritanceNode } from "./McdInheritanceNode";
-import { McdCifNode } from "./McdCifNode";
-import { McdInspector } from "./McdInspector";
+import { McdEntityNode } from "./node/McdEntityNode.tsx";
+import { McdAssocNode } from "./node/McdAssocNode.tsx";
+import { McdInheritanceNode } from "./node/McdInheritanceNode.tsx";
+import { McdCifNode } from "./node/McdCifNode.tsx";
+import { McdInspector } from "./inspector/McdInspector.tsx";
 import { MldView } from "./MldView";
-import { MldInspector } from "./MldInspector";
+import { MldInspector } from "./inspector/MldInspector.tsx";
 import { DiagramCommentNode } from "../../components/diagram-engine/DiagramCommentNode";
 import { DiagramWorkspace } from "../../components/diagram-engine/DiagramWorkspace";
 import { DiagramCanvas, type DiagramViewport, type SelectionBox } from "../../components/diagram-engine/DiagramCanvas";
