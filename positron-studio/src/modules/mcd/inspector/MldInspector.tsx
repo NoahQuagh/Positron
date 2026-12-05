@@ -6,7 +6,7 @@ import type {
     McdCommentNote,
     MldCartouche,
     SqlAttributeType,
-} from "../../types/mcd";
+} from "../../../types/mcd.ts";
 
 const SQL_TYPES: SqlAttributeType[] = [
     "INT",

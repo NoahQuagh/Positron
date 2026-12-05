@@ -1,10 +1,11 @@
 import type { PointerEvent } from "react";
-import type { McdInheritance } from "../../types/mcd";
+import type { McdInheritance } from "../../../types/mcd.ts";
 
 interface McdInheritanceNodeProps {
     inheritance: McdInheritance;
     isSelected: boolean;
     isLinkingMode: boolean;
+    isDragging?: boolean;
     onPointerDown: (e: PointerEvent<HTMLDivElement>, id: string, x: number, y: number) => void;
     onPointerMove: (e: PointerEvent<HTMLDivElement>) => void;
     onPointerUp: () => void;
@@ -15,6 +16,7 @@ export function McdInheritanceNode({
                                        isSelected,
                                        isLinkingMode,
                                        onPointerDown,
+                                       isDragging = false,
                                        onPointerMove,
                                        onPointerUp,
                                    }: McdInheritanceNodeProps) {
@@ -35,6 +37,7 @@ export function McdInheritanceNode({
                 userSelect: "none",
                 display: "grid",
                 placeItems: "center",
+                transition: isDragging ? "none" : "left 45ms linear, top 45ms linear",
             }}
         >
             <svg width={48} height={40} viewBox="0 0 48 40">

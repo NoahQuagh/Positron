@@ -11,8 +11,8 @@ import type {
     InheritanceConstraint,
     InheritanceStrategy,
     CifKind,
-} from "../../types/mcd";
-import { formatAttributeSqlType } from "./generator/sqlGenerator.ts";
+} from "../../../types/mcd.ts";
+import { formatAttributeSqlType } from "../generator/sqlGenerator.ts";
 
 const BASE_SQL_TYPES: SqlBaseType[] = [
     "INT",

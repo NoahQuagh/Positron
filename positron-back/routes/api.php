@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\ProjectController;
 use App\Http\Controllers\Api\RessourceController;
 use App\Http\Controllers\Api\ThemeController;
 use App\Http\Controllers\Api\UserController;
+use App\Http\Controllers\Api\DiagramCollaboratorController;
 use App\Http\Middleware\DevAutoLogin;
 use Illuminate\Support\Facades\Route;
 
@@ -43,9 +44,13 @@ Route::middleware($authMiddleware)->group(function () {
     Route::get('/app/ressource', [RessourceController::class, 'show']);
     Route::delete('/projects/{uuid}', [ProjectController::class, 'destroy']);
 
-    Route::get('/diagrams/mcd/{uuid}', [DiagramController::class, 'show']);
-    Route::get('/diagrams/mcd', [DiagramController::class, 'index']);
-    Route::post('/diagrams/mcd', [DiagramController::class, 'saveDiagram']);
-    Route::delete('/diagrams/mcd/{uuid}', [DiagramController::class, 'destroy']);
+    Route::get('/diagrams/{uuid}', [DiagramController::class, 'show']);
+    Route::get('/diagrams', [DiagramController::class, 'index']);
+    Route::post('/diagrams', [DiagramController::class, 'saveDiagram']);
+    Route::delete('/diagrams/{uuid}', [DiagramController::class, 'destroy']);
+
+    Route::get('/diagrams/{uuid}/collaborators', [DiagramCollaboratorController::class, 'index']);
+    Route::post('/diagrams/{uuid}/collaborators', [DiagramCollaboratorController::class, 'store']);
+    Route::delete('/diagrams/{uuid}/collaborators/{userId}', [DiagramCollaboratorController::class, 'destroy']);
 });
 

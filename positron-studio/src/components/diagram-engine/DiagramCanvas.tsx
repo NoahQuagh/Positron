@@ -222,15 +222,16 @@ export function DiagramCanvas({
 
                 {remoteCursors.map((c) => (
                     <div
-                        key={c.userId}
+                        key={c.tabId}
                         style={{
                             position: "absolute",
-                            left: c.x,
-                            top: c.y,
+                            left: 0,
+                            top: 0,
+                            transform: `translate(${c.x}px, ${c.y}px)`,
+                            transition: "transform 35ms linear",
+                            willChange: "transform",
                             pointerEvents: "none",
                             zIndex: 9999,
-                            transform: `scale(${1 / zoom})`,
-                            transformOrigin: "0 0",
                         }}
                     >
                         <svg width="16" height="16" viewBox="0 0 16 16" fill={c.color}>

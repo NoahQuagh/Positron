@@ -13,10 +13,13 @@
     "@react-pdf/renderer": "^4.9.2",
     "@xyflow/react": "^13.0.3",
     "jszip": "^3.10.2",
+    "laravel-echo": "^2.6.3",
     "lucide-react": "^1.85.0",
+    "pusher-js": "^8.6.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-router-dom": "^7.18.7"
+    "react-router-dom": "^7.18.7",
+    "yjs": "^13.6.33"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
