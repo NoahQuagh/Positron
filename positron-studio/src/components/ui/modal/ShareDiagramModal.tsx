@@ -1,6 +1,6 @@
 import { useState, useEffect, type CSSProperties, type FormEvent } from "react";
 import type { CollaboratorMember } from "../../diagram-engine/useCollaborativeDiagram";
-import { apiFetch } from "../../../api/client";
+import { apiFetch } from "@/api/client.ts";
 import { CustomAvatar } from "../CustomAvatar";
 
 export interface InvitedCollaborator {
@@ -41,8 +41,8 @@ export function ShareDiagramModal({
     const [error, setError] = useState<string | null>(null);
     const [copiedLink, setCopiedLink] = useState(false);
 
-    const positronBaseUrl = (import.meta.env.VITE_POSITRON_URL ?? window.location.origin).replace(/\/$/, "");
-    const shareUrl = diagramUuid ? `${window.location.origin}/mcd/${diagramUuid}` : "";
+    const cdnBaseUrl = (import.meta.env.VITE_CDN_URL ?? "/cdn").replace(/\/$/, "");
+    const shareUrl = diagramUuid ? `${window.location.origin}/studio/mcd/${diagramUuid}` : "";
 
     useEffect(() => {
         if (!isOpen || !diagramUuid) return;
@@ -281,7 +281,7 @@ export function ShareDiagramModal({
                                                     <CustomAvatar
                                                         size="xs"
                                                         src={c.avatarFileName}
-                                                        path={c.avatarFileName ? `${positronBaseUrl}/assets/uploads/avatars/` : ""}
+                                                        path={c.avatarFileName ? `${cdnBaseUrl}/avatars/` : ""}
                                                         name={fullName}
                                                     />
                                                     <div style={{ minWidth: 0, flex: 1 }}>
@@ -339,7 +339,7 @@ export function ShareDiagramModal({
                                                         ? ""
                                                         : isFullUrl
                                                             ? ""
-                                                            : `${positronBaseUrl}/assets/uploads/avatars/`
+                                                            : `${cdnBaseUrl}/avatars/`
                                                 }
                                                 name={m.name}
                                             />

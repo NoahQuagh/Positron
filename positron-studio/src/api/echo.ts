@@ -1,5 +1,6 @@
 import Echo from "laravel-echo";
 import Pusher from "pusher-js";
+import { getAuthState } from "@shared/auth";
 
 declare global {
     interface Window {
@@ -9,10 +10,8 @@ declare global {
 
 window.Pusher = Pusher;
 
-const API_URL = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000/api";
-
 export function createEchoInstance() {
-    const token = localStorage.getItem("positron_token");
+    const { token } = getAuthState();
 
     return new Echo({
         broadcaster: "reverb",
@@ -22,10 +21,11 @@ export function createEchoInstance() {
         wssPort: Number(import.meta.env.VITE_REVERB_PORT || 8080),
         forceTLS: (import.meta.env.VITE_REVERB_SCHEME || "http") === "https",
         enabledTransports: ["ws", "wss"],
-        authEndpoint: `${API_URL}/broadcasting/auth`,
+        authEndpoint: "/api/broadcasting/auth",
         auth: {
             headers: {
                 Accept: "application/json",
+                "X-Requested-With": "XMLHttpRequest",
                 ...(token ? { Authorization: `Bearer ${token}` } : {}),
             },
         },

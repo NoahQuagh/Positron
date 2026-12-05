@@ -53,5 +53,6 @@ Route::middleware($authMiddleware)->group(function () {
     Route::get('/diagrams/{uuid}/collaborators', [DiagramCollaboratorController::class, 'index']);
     Route::post('/diagrams/{uuid}/collaborators', [DiagramCollaboratorController::class, 'store']);
     Route::delete('/diagrams/{uuid}/collaborators/{userId}', [DiagramCollaboratorController::class, 'destroy']);
+
 });
 

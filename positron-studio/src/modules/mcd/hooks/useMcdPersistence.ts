@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useCallback, useRef } from "react";
 import type { McdDiagram, MldCartouche } from "../../../types/mcd";
 import { apiFetch } from "../../../api/client";
 import { DEFAULT_CARTOUCHE, type CanvasViewMode } from "../constants/initialDiagram";
@@ -49,9 +49,6 @@ export function useMcdPersistence({
                 const savedUuid = res?.data?.sdi_uuid;
                 if (savedUuid) {
                     setDiagramUuid(savedUuid);
-                    const url = new URL(window.location.href);
-                    url.searchParams.set("diagram", savedUuid);
-                    window.history.replaceState({}, "", url.toString());
                 }
                 return savedUuid ?? diagramUuid;
             } catch (err) {
@@ -83,10 +80,6 @@ export function useMcdPersistence({
         setDiagramUuid(record.sdi_uuid);
         setIsPublic(Boolean(record.sdi_is_public));
         onResetRef.current("mcd");
-
-        const url = new URL(window.location.href);
-        url.searchParams.set("diagram", record.sdi_uuid);
-        window.history.replaceState({}, "", url.toString());
     }, []);
 
     const resetDiagram = useCallback(() => {
@@ -102,7 +95,6 @@ export function useMcdPersistence({
         setDiagramUuid(null);
         setIsPublic(false);
         onResetRef.current("mcd");
-        window.history.replaceState({}, "", window.location.pathname);
     }, []);
 
     const handleToggleSharePublic = useCallback(
@@ -116,19 +108,7 @@ export function useMcdPersistence({
     const detachFromRemote = useCallback(() => {
         setDiagramUuid(null);
         setIsPublic(false);
-        window.history.replaceState({}, "", window.location.pathname);
     }, []);
-
-    // Exécuté UNE SEULE FOIS au montage
-    useEffect(() => {
-        const params = new URLSearchParams(window.location.search);
-        const sharedUuid = params.get("diagram");
-        if (sharedUuid) {
-            loadDiagramByUuid(sharedUuid).catch((err) => {
-                console.error("Impossible de rejoindre le diagramme partagé :", err);
-            });
-        }
-    }, [loadDiagramByUuid]);
 
     return {
         diagramUuid,

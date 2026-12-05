@@ -84,6 +84,13 @@ export const ROUTES = [
     port: BACKEND_TARGET.port,
     redirectBare: false,
   },
+  {
+    name: 'positron-back (cdn)',
+    prefix: '/cdn',
+    host: BACKEND_TARGET.host,
+    port: BACKEND_TARGET.port,
+    redirectBare: false,
+  },
 ];
 
 function matchRoute(pathname) {

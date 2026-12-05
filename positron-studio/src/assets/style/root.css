@@ -1,0 +1,48 @@
+:root{
+    --select-border-color-node: #cc2a2a;
+    --select-border-color-node-linked:#f59e0b;
+
+    /*Entite*/
+
+    --bg-node-entity:#18181b;
+    --border-color-node-entity:#3f3f46;
+    --bg-header-node-entity:#27272a;
+    --border-color-header-node-entity:#3f3f46;
+    --color-text-node-entity:#f4f4f5;
+    --color-text-node-entity-pk:#60a5fa;
+    --color-text-node-entity-fk:#fbbf24;
+    --color-text-node-entity-type:#71717a;
+
+    /*Assos MLD*/
+
+    --color-text-line-assos-mld: #f4f4f5;
+    --bg-line-assos-mld: #18181b;
+    --border-color-line-assos-mld: #52525b;
+    --color-line-assos-mld:#f59e0b;
+
+    /*Assos*/
+
+    --bg-node-assos:#1e1b4b;
+    --border-color-node-assos:#3436b5;
+    --color-text-node-assos:#f4f4f5;
+
+    /*Heritage*/
+
+    --bg-node-herit:#164e63;
+    --border-color-node-herit:#0891b2;
+    --color-line-inheritances:#06b6d4;
+    --color-text-node-herit:#f4f4f5;
+
+    /*MLD*/
+
+    --color-text-cardinalite:#fbbf24;
+    --color-line-assos:#71717a;
+    --bg-cardinalite:#18181b;
+    --border-color-cardinalite:#3f3f46;
+
+    --select-border-color-node-mld:#cc2a2a;
+
+    --color-badge-join:#7c3aed;
+    --color-badge-inherited:#0891b2;
+    --color-badge-table:#2563eb;
+}

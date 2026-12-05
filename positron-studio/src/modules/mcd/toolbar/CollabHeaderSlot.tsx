@@ -1,5 +1,5 @@
-import type { CollaboratorMember } from "../../../components/diagram-engine/useCollaborativeDiagram";
-import { CustomAvatar } from "../../../components/ui/CustomAvatar";
+import type { CollaboratorMember } from "@/components/diagram-engine/useCollaborativeDiagram";
+import { CustomAvatar } from "@/components/ui/CustomAvatar.tsx";
 
 interface CollabHeaderSlotProps {
     members: CollaboratorMember[];
@@ -8,7 +8,7 @@ interface CollabHeaderSlotProps {
 }
 
 export function CollabHeaderSlot({ members, onOpenShare }: CollabHeaderSlotProps) {
-    const positronBaseUrl = (import.meta.env.VITE_POSITRON_URL ?? window.location.origin).replace(/\/$/, "");
+    const cdnBaseUrl = (import.meta.env.VITE_CDN_URL ?? "/cdn").replace(/\/$/, "");
 
     return (
         <div style={{ display: "flex", alignItems: "center", gap: 6, marginLeft: 4 }}>
@@ -37,7 +37,7 @@ export function CollabHeaderSlot({ members, onOpenShare }: CollabHeaderSlotProps
                                             ? ""
                                             : isFullUrl
                                                 ? ""
-                                                : `${positronBaseUrl}/assets/uploads/avatars/`
+                                                : `${cdnBaseUrl}/avatars/`
                                     }
                                     name={m.name}
                                 />

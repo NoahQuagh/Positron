@@ -9,6 +9,7 @@
     "dev:auth": "npm --prefix positron-auth run dev",
     "dev:studio": "npm --prefix positron-studio run dev",
     "dev:backend": "php -S localhost:8000 -t positron-back/public",
+    "dev:reverb": "php positron-back/artisan reverb:start",
     "dev:project": "npm --prefix positron-project run dev",
     "build": "npm --prefix positron-auth run build && npm --prefix positron-studio run build && npm --prefix positron-project run build"
   }

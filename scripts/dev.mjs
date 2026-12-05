@@ -6,11 +6,41 @@ import { PROXY_PORT, startProxy } from './dev-proxy.mjs';
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const isWin = process.platform === 'win32';
+const REVERB_PORT = Number(process.env.REVERB_PORT ?? 8080);
 
 const SERVICES = [
-  { name: 'auth', dir: 'positron-auth', port: 5173, color: '\x1b[35m' },
-  { name: 'studio', dir: 'positron-studio', port: 5174, color: '\x1b[33m' },
-  { name: 'project', dir: 'positron-project', port: 5175, color: '\x1b[36m' },
+  {
+    name: 'auth',
+    dir: 'positron-auth',
+    port: 5173,
+    color: '\x1b[35m',
+    cmd: 'npm',
+    args: ['run', 'dev'],
+  },
+  {
+    name: 'studio',
+    dir: 'positron-studio',
+    port: 5174,
+    color: '\x1b[33m',
+    cmd: 'npm',
+    args: ['run', 'dev'],
+  },
+  {
+    name: 'project',
+    dir: 'positron-project',
+    port: 5175,
+    color: '\x1b[36m',
+    cmd: 'npm',
+    args: ['run', 'dev'],
+  },
+  {
+    name: 'reverb',
+    dir: 'positron-back',
+    port: REVERB_PORT,
+    color: '\x1b[32m',
+    cmd: 'php',
+    args: ['artisan', 'reverb:start', `--port=${REVERB_PORT}`],
+  },
 ];
 
 function isPortListening(port, host = 'localhost') {
@@ -75,7 +105,7 @@ async function main() {
     }
 
     const cwd = path.join(ROOT_DIR, svc.dir);
-    const child = spawn('npm', ['run', 'dev'], {
+    const child = spawn(svc.cmd, svc.args, {
       cwd,
       shell: isWin,
       env: { ...process.env, FORCE_COLOR: '1' },
@@ -96,7 +126,7 @@ async function main() {
   const proxyAlreadyUp = await isPortListening(PROXY_PORT);
   if (proxyAlreadyUp) {
     console.error(
-      `\x1b[31m[proxy]\x1b[0m Le port ${PROXY_PORT} est déjà occupé. Libérez-le ou définissez PROXY_PORT=<autre_port>.`
+        `\x1b[31m[proxy]\x1b[0m Le port ${PROXY_PORT} est déjà occupé. Libérez-le ou définissez PROXY_PORT=<autre_port>.`
     );
     shutdown(1);
     return;

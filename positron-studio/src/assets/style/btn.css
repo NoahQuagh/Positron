@@ -1,0 +1,20 @@
+.btn-menu {
+    color: #fff;
+    font-size: 13px;
+    border: none;
+    background: transparent;
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s ease;
+}
+
+.btn-menu:hover, .btn-toolSlot:hover {
+    background: #27272a;
+}
+
+
+.btn-toolSlot{
+    color:red;
+}
