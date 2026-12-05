@@ -31,6 +31,14 @@ const handleRefresh = async () => {
   }
 }
 
+const handleStudio = () => {
+  location.href = '/studio'
+}
+
+const handleTogether = () => {
+  location.href = '/project'
+}
+
 const handleLogout = async () => {
   await authStore.logout()
   await router.replace('/')
@@ -107,21 +115,6 @@ const handleLogout = async () => {
               </div>
             </div>
 
-            <pre
-              v-if="user"
-              style="
-                width: 100%;
-                max-height: 260px;
-                overflow: auto;
-                padding: 12px;
-                border-radius: 10px;
-                background: rgba(0, 0, 0, 0.35);
-                font-size: 12px;
-                margin-bottom: 16px;
-                color: white;
-              "
-            >{{ JSON.stringify(user, null, 2) }}</pre>
-
             <div style="width: 100%; display: flex; flex-direction: column; gap: 10px">
               <button
                 type="button"
@@ -136,6 +129,16 @@ const handleLogout = async () => {
               <button type="button" class="auth-btn-submit" @click="handleLogout">
                 <span>Se déconnecter</span>
                 <i class="ti ti-logout" aria-hidden="true"></i>
+              </button>
+
+              <button type="button" class="auth-btn-submit" @click="handleStudio()">
+                <span>Accéder au Studio</span>
+                <i class="ti ti-server" aria-hidden="true"></i>
+              </button>
+
+              <button type="button" class="auth-btn-submit" @click="handleTogether()">
+                <span>Accéder à Together</span>
+                <i class="ti ti-server" aria-hidden="true"></i>
               </button>
             </div>
           </div>

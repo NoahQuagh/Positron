@@ -1,15 +1,23 @@
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import {useCallback} from "react";
 
 export function StudioHomePage() {
     const { user, logout } = useAuth();
     const navigate = useNavigate();
+
+    const backToAuth = useCallback(() => {
+        location.href = '/auth'
+    }, [])
 
     const displayName = `${user?.firstName ?? ""} ${user?.lastName ?? ""}`.trim() || user?.email || "Utilisateur";
 
     return (
         <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", background: "#09090b", color: "#fff", fontFamily: "sans-serif" }}>
             <header style={{ padding: "16px 24px", borderBottom: "1px solid #27272a", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <p onClick={backToAuth}>
+                    <i className={"ti ti-arrow-left"} aria-hidden="true"></i> Retour
+                </p>
                 <strong>Positron Studio</strong>
                 <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
                     <span style={{ fontSize: 14, color: "#a1a1aa" }}>{displayName}</span>

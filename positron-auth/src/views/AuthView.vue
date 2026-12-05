@@ -31,6 +31,10 @@ onMounted(async () => {
   }
 
   await Promise.all([authStore.fetchAvailableWays(), authStore.getCurrentUser()])
+
+  if(isAuthenticated.value) {
+    router.push('/profile')
+  }
 })
 
 const handleClassicLogin = async () => {
