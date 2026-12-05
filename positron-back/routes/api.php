@@ -17,14 +17,17 @@ use Illuminate\Support\Facades\Route;
 
 Route::post('/login', [AuthController::class, 'login']);
 
+Route::middleware(['auth:sanctum'])->group(function () {
+    Route::get('/me', [AuthController::class, 'me']);
+    Route::post('/refresh', [AuthController::class, 'refresh']);
+    Route::post('/logout', [AuthController::class, 'logout']);
+});
+
 $authMiddleware = app()->isLocal()
     ? [DevAutoLogin::class]
     : ['auth:sanctum'];
 
 Route::middleware($authMiddleware)->group(function () {
-    Route::post('/logout', [AuthController::class, 'logout']);
-    Route::get('/me', [AuthController::class, 'me']);
-
     Route::get('/me/dashboard', [UserController::class, 'dashboard']);
     Route::get('/me/projects', [UserController::class, 'projects']);
     Route::get('/me/contributions', [UserController::class, 'contributions']);

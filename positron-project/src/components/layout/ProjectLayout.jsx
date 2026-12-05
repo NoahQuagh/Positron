@@ -12,11 +12,12 @@ import { BloomMenu } from "@/components/motion/bloom-menu.jsx";
 import { NewProjectModal } from "@/components/modals/NewProjectModal.jsx";
 import { useAuth } from "@/context/AuthContext.jsx";
 import { useToast } from "@/components/ui/ToastNotification.jsx";
+import { apiFetch } from "@/api/client.js";
 
 export function ProjectLayout() {
     const { notify, showToast, updateToast } = useToast();
     const { t } = useTranslation();
-    const { logout } = useAuth();
+    const { user: data, logout } = useAuth();
     const { projectId } = useParams();
 
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -25,56 +26,15 @@ export function ProjectLayout() {
     const [projectName, setProjectName] = useState("");
     const [projectMemberInfo, setProjectMemberInfo] = useState({});
 
-    const [data, setData] = useState(() => {
-        const cachedUser = sessionStorage.getItem("together_user");
-        return cachedUser ? JSON.parse(cachedUser) : null;
-    });
-
-    useEffect(() => {
-        fetch("/api/loader/loadProfile.php", { credentials: "include" })
-            .then((res) => res.json())
-            .then((res) => {
-                if (!res.success) throw new Error(res.message);
-
-                const fetchedUser = {
-                    name: `${res.data.prenom} ${res.data.nom}`,
-                    email: res.data.email,
-                    avatarUrl: res.data.avatar
-                };
-
-                setData(fetchedUser);
-                sessionStorage.setItem("together_user", JSON.stringify(fetchedUser));
-            })
-            .catch((err) => console.error("Erreur profil :", err));
-    }, []);
-
     useEffect(() => {
         if (!projectId) return;
 
-        fetch(`/api/loader/loadProject.php?project=${encodeURIComponent(projectId)}`, {//TODO mettre les images de profiles des user dans le localeStorage
-            credentials: "include"
-        })
-            .then((res) => res.json())
+        apiFetch(`/projects/${encodeURIComponent(projectId)}`)
             .then((res) => {
-                if (res.success && res.data?.membersList) {
-                    setProjectMemberInfo(res.data.membersList);
-                }
-            })
-            .catch((err) => console.error("Erreur chargement membres du projet :", err));
-    }, [projectId]);
-
-
-
-    useEffect(() => {//TODO requete moins lourde pour le nom du pro
-        if (!projectId) return;
-
-        fetch(`/api/loader/loadOverviewProjectData.php?project=${encodeURIComponent(projectId)}`, {
-            credentials: "include"
-        })
-            .then((res) => res.json())
-            .then((res) => {
-                if (res.success && res.nom_projet) {
-                    setProjectName(res.nom_projet);
+                const project = res?.data?.project ?? res?.data;
+                if (res?.success && project) {
+                    if (project.name) setProjectName(project.name);
+                    if (project.members) setProjectMemberInfo(project.members);
                 }
             })
             .catch((err) => console.error("Erreur chargement projet :", err));

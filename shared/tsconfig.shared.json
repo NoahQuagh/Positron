@@ -12,15 +12,18 @@
     "coverage"
   ],
   "compilerOptions": {
+    "composite": true,
+    "emitDeclarationOnly": true,
+    "outDir": "../positron-auth/node_modules/.tmp/shared",
+    "tsBuildInfoFile": "../positron-auth/node_modules/.tmp/tsconfig.shared.tsbuildinfo",
     "target": "es2023",
     "lib": [
       "ES2023",
       "DOM"
     ],
     "module": "esnext",
-    "types": [
-      "vite/client"
-    ],
+    "moduleResolution": "bundler",
+    "types": [],
     "allowArbitraryExtensions": true,
     "skipLibCheck": true
   }

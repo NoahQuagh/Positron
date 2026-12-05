@@ -22,7 +22,7 @@ export function MainLayout() {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [step, setStep] = useState(1);
     const { t } = useTranslation();
-    const { logout } = useAuth();
+    const { user: data, logout } = useAuth();
 
     const handleOpenModal = (initialStep = 1) => {
         setStep(initialStep)
@@ -31,29 +31,6 @@ export function MainLayout() {
 
 
     const handleCloseModal = () => setIsModalOpen(false);
-
-    const [data, setData] = useState(() => {
-        const cachedUser = sessionStorage.getItem("together_user");
-        return cachedUser ? JSON.parse(cachedUser) : null;
-    });
-
-    useEffect(() => {
-        apiFetch("/me")
-            .then((res) => {
-                if (!res.success) throw new Error(res.message);
-
-                const raw = res.data.user;
-
-                setData(raw);
-                const fetchedUser={
-                    lastName:raw.lastName,
-                    firstName:raw.firstName,
-                    avatarFileName:raw.avatarFileName,
-                }
-                sessionStorage.setItem("together_user", JSON.stringify(fetchedUser));
-            })
-            .catch((err) => console.error("Erreur chargement profil :", err));
-    }, []);
 
     const ITEMS = [
         { label: "Projet", icon: "ti ti-folder" },

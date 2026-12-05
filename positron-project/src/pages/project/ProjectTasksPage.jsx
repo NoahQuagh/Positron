@@ -3,6 +3,7 @@ import {useOutletContext, useParams} from 'react-router-dom';
 import { useTranslation } from '@/context/LanguageContext';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { ErrorState } from '@/components/common/ErrorState';
+import { apiFetch } from '@/api/client.js';
 
 import { ProjectTaskCard } from '@/components/ui/ProjectTaskCard';
 import { ProjectTaskDetailModal } from '@/components/modals/ProjectTaskDetailModal';
@@ -39,8 +40,7 @@ export function ProjectTasksPage() {
         if (!projectId) return;
         setLoading(true);
 
-        fetch(`/api/loader/loadProject.php?project=${encodeURIComponent(projectId)}`, { credentials: 'include' })
-            .then(res => res.json())
+        apiFetch(`/loader/loadProject.php?project=${encodeURIComponent(projectId)}`)
             .then(res => {
                 if (!res.success) throw new Error(res.message || t('error loading data'));
                 setData(res.data);

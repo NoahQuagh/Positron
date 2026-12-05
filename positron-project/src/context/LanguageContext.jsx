@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { buildApiUrl } from '@shared/config/api';
 
 const LanguageContext = createContext();
 
@@ -7,13 +8,10 @@ export function LanguageProvider({ children }) {
     const [translations, setTranslations] = useState({});
     const [loading, setLoading] = useState(true);
 
-    const baseUrl = import.meta.env.VITE_APP_BASE_URL || '';
-
     useEffect(() => {
         setLoading(true);
 
-        const cleanBaseUrl = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
-        const apiUrl = `${cleanBaseUrl}/api/translations.php?lang=${lang}`;
+        const apiUrl = buildApiUrl(`/translations.php?lang=${encodeURIComponent(lang)}`);
 
         fetch(apiUrl)
             .then((res) => {

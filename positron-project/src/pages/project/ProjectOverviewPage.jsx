@@ -3,6 +3,7 @@ import {useOutletContext, useParams} from 'react-router-dom';
 import { useTranslation } from '@/context/LanguageContext';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { ErrorState } from '@/components/common/ErrorState';
+import { apiFetch } from '@/api/client.js';
 import {
     OverviewCard,
     ProgressBar,
@@ -51,10 +52,7 @@ export function ProjectOverviewPage() {
         setLoading(true);
         if (!projectId) return;
 
-        fetch(`/api/loader/loadOverviewProjectData.php?project=${encodeURIComponent(projectId)}`, {
-            credentials: 'include'
-        })
-            .then((res) => res.json())
+        apiFetch(`/loader/loadOverviewProjectData.php?project=${encodeURIComponent(projectId)}`)
             .then((res) => {
                 if (!isMounted) return;
                 if (!res.success) throw new Error(res.message || t('error loading data'));

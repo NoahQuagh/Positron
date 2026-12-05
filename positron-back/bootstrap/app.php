@@ -13,8 +13,6 @@ return Application::configure(basePath: dirname(__DIR__))
         api: __DIR__.'/../routes/api.php',
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
-    )
-    ->withRouting(
         then: function () {
             Route::prefix('auth')
                 ->group(base_path('routes/auth.php'));

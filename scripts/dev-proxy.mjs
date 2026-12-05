@@ -1,7 +1,50 @@
+import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+function loadRootApiUrl() {
+  if (process.env.VITE_API_URL) {
+    return process.env.VITE_API_URL;
+  }
+
+  for (const filename of ['.env.local', '.env.development.local', '.env', '.env.development']) {
+    const filePath = path.join(ROOT_DIR, filename);
+    if (!fs.existsSync(filePath)) continue;
+    const lines = fs.readFileSync(filePath, 'utf8').split(/\r?\n/);
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
+      const match = trimmed.match(/^VITE_API_URL\s*=\s*(.*)$/);
+      if (match) {
+        return match[1].trim().replace(/^['"]|['"]$/g, '');
+      }
+    }
+  }
+
+  return '';
+}
+
+function resolveBackendEndpoint() {
+  const raw = loadRootApiUrl();
+  if (raw && /^https?:\/\//i.test(raw)) {
+    try {
+      const parsed = new URL(raw);
+      return {
+        host: parsed.hostname === 'localhost' ? '127.0.0.1' : parsed.hostname,
+        port: Number(parsed.port || (parsed.protocol === 'https:' ? 443 : 80)),
+      };
+    } catch {
+      // fallback ci-dessous
+    }
+  }
+  return { host: '127.0.0.1', port: 8000 };
+}
+
+const BACKEND_TARGET = resolveBackendEndpoint();
 
 export const PROXY_PORT = Number(process.env.PROXY_PORT || process.env.PORT || 3000);
 
@@ -30,15 +73,15 @@ export const ROUTES = [
   {
     name: 'positron-back (api)',
     prefix: '/api',
-    host: '127.0.0.1',
-    port: 8000,
+    host: BACKEND_TARGET.host,
+    port: BACKEND_TARGET.port,
     redirectBare: false,
   },
   {
     name: 'positron-back (sanctum)',
     prefix: '/sanctum',
-    host: '127.0.0.1',
-    port: 8000,
+    host: BACKEND_TARGET.host,
+    port: BACKEND_TARGET.port,
     redirectBare: false,
   },
 ];
@@ -270,7 +313,7 @@ export function startProxy(port = PROXY_PORT) {
       console.log(`        ├─ \x1b[36mhttp://localhost:${port}/project/\x1b[0m → positron-project (:5175)`);
       console.log(`        ├─ \x1b[35mhttp://localhost:${port}/auth/\x1b[0m    → positron-auth    (:5173)`);
       console.log(`        ├─ \x1b[33mhttp://localhost:${port}/studio/\x1b[0m  → positron-studio  (:5174)`);
-      console.log(`        └─ \x1b[90mhttp://localhost:${port}/api\x1b[0m      → positron-back    (:8000)`);
+      console.log(`        └─ \x1b[90mhttp://localhost:${port}/api\x1b[0m      → positron-back    (${BACKEND_TARGET.host}:${BACKEND_TARGET.port})`);
       resolve(server);
     });
   });

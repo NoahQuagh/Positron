@@ -28,7 +28,7 @@ import {downloadWinDesignXml} from "./export/export-xml.ts";
 import {triggerWinDesignXmlImport} from "./import/import-xml.ts";
 import {triggerJsonImport} from "./import/import-json.ts";
 import {downloadMldPdf} from "./export/export-pdf.tsx";
-import {apiFetch} from "../../../../positron-project/src/api/client";
+import { apiFetch } from "../../api/client";
 import { OpenDiagramModal } from "./../../components/ui/modal/openDiagramModal.tsx";
 
 

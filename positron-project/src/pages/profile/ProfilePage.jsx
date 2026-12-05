@@ -4,7 +4,8 @@ import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/ui/ToastNotification';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import '../../../../shared/style/project/profile/profile.css';
-import {CustomAvatar} from "@/components/ui/CustomAvatar.jsx";
+import { CustomAvatar } from "@/components/ui/CustomAvatar.jsx";
+import { apiFetch } from "@/api/client.js";
 
 export function ProfilePage() {
     const { t } = useTranslation();
@@ -39,8 +40,8 @@ export function ProfilePage() {
         setLoading(true);
 
         Promise.all([
-            fetch('/api/loader/loadProfile.php', { credentials: 'include' }).then(r => r.json()),
-            fetch('/api/loader/loadPreference.php', { credentials: 'include' }).then(r => r.json())
+            apiFetch('/loader/loadProfile.php'),
+            apiFetch('/loader/loadPreference.php')
         ])
             .then(([profileRes, prefRes]) => {
                 if (!isMounted) return;
@@ -102,10 +103,8 @@ export function ProfilePage() {
     const handleSaveProfile = (e) => {
         e.preventDefault();
         setSaving(true);
-        fetch('/api/updater/updateProfile.php', {
+        apiFetch('/updater/updateProfile.php', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            credentials: 'include',
             body: JSON.stringify({
                 prenom: profileData.prenom,
                 nom: profileData.nom,
@@ -113,7 +112,6 @@ export function ProfilePage() {
                 avatar:profileData.avatar
             })
         })
-            .then((res) => res.json())
             .then((res) => {
                 if (res.success) {
                     showToast('Modification réussie', 'success', res.message);
@@ -135,12 +133,10 @@ export function ProfilePage() {
         const formData = new FormData();
         formData.append('avatar', file);
 
-        fetch('/api/updater/updateAvatar.php', {
+        apiFetch('/updater/updateAvatar.php', {
             method: 'POST',
-            credentials: 'include',
-            body: formData // Pas de Header Content-Type pour FormData (le navigateur le gère)
+            body: formData
         })
-            .then((res) => res.json())
             .then((res) => {
                 if (res.success) {
                     showToast(t('avatar updated successfully'), 'success', res.message);
@@ -156,17 +152,14 @@ export function ProfilePage() {
     const handleSaveSecurity = (e) => {
         e.preventDefault();
         setSaving(true);
-        fetch('/api/updater/updatePassWordProfile.php', {
+        apiFetch('/updater/updatePassWordProfile.php', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            credentials: 'include',
             body: JSON.stringify({
                 passW: securityData.passW,
                 newPassW: securityData.newPassW,
                 confirmPassW: securityData.confirmPassW
             })
         })
-            .then((res) => res.json())
             .then((res) => {
                 if (res.success) {
                     showToast('Modification réussie', 'success', res.message);
@@ -181,12 +174,9 @@ export function ProfilePage() {
 
     // 3. Suppression de compte
     const confirmDeleteAccount = () => {
-        fetch('/api/deleter/deleteAccount.php', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            credentials: 'include'
+        apiFetch('/me', {
+            method: 'DELETE',
         })
-            .then((res) => res.json())
             .then((data) => {
                 if (data.success) {
                     window.location.href = `${import.meta.env.BASE_URL}login`;
@@ -206,17 +196,14 @@ export function ProfilePage() {
             window.setTogetherTheme(prefData.theme_id, true);
         }
 
-        fetch('/api/updater/updatePreferences.php', {
+        apiFetch('/updater/updatePreferences.php', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            credentials: 'include',
             body: JSON.stringify({
                 theme: prefData.theme_id,
                 accent_color: prefData.accent_color,
                 tasks_alert: prefData.tasks_alert ? 1 : 0
             })
         })
-            .then((res) => res.json())
             .then((json) => {
                 if (json.success) {
                     showToast('Modification réussie', 'success', json.message);
@@ -233,13 +220,10 @@ export function ProfilePage() {
     const handleSaveNotifs = (e) => {
         e.preventDefault();
         setSaving(true);
-        fetch('/api/updater/updateNotif.php', {
+        apiFetch('/updater/updateNotif.php', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            credentials: 'include',
             body: JSON.stringify(notifData)
         })
-            .then((res) => res.json())
             .then((res) => {
                 if (res.success) {
                     showToast(t('preferences updated successfully'), 'success', res.message);
@@ -256,16 +240,13 @@ export function ProfilePage() {
     const handleSaveLang = (e) => {
         e.preventDefault();
         const selectedObj = langList.find((l) => String(l.lang_id) === String(selectedLang));
-        fetch('/api/updater/updateLang.php', {
+        apiFetch('/updater/updateLang.php', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            credentials: 'include',
             body: JSON.stringify({
                 langue_id: selectedLang,
                 lang_code: selectedObj?.lang || 'fr'
             })
         })
-            .then((res) => res.json())
             .then((res) => {
                 if (res.success) window.location.reload();
             })

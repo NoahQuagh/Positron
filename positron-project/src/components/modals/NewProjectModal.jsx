@@ -3,7 +3,9 @@ import '../../../../shared/style/project/project/newProjectModal.css';
 import '../../../../shared/style/project/tools/modal-dialog.css';
 import { Modal } from "./Modal.jsx";
 import { useTranslation } from "../../context/LanguageContext.jsx";
-import {Tabs} from "@/components/ui/Tabs.jsx";
+import { Tabs } from "@/components/ui/Tabs.jsx";
+import { apiFetch } from "@/api/client.js";
+import { buildApiUrl } from "@shared/config/api";
 
 export function NewProjectModal({ isOpen, onClose }) {
     const { t } = useTranslation();
@@ -36,12 +38,17 @@ export function NewProjectModal({ isOpen, onClose }) {
     ];
 
     useEffect(() => {
-        fetch('../api/loader/loadRessourceType.php')
-            .then((res) => res.json())
+        apiFetch('/app/ressource')
             .then((res) => {
-                if (res.success && res.data?.length) {
-                    setTypeRessourceList(res.data);
-                    setSelectedResType(res.data[0]);
+                const rawList = res?.data?.ressource ?? res?.data ?? [];
+                if (res?.success && Array.isArray(rawList) && rawList.length) {
+                    const mapped = rawList.map((r) => ({
+                        typeResId: r.id ?? r.typeResId,
+                        typeResNom: r.label ?? r.typeResNom,
+                        typeResIcon: r.icon ?? r.typeResIcon,
+                    }));
+                    setTypeRessourceList(mapped);
+                    setSelectedResType(mapped[0]);
                 }
             })
             .catch((err) => console.error("Erreur de chargement des types de ressource :", err));
@@ -100,7 +107,7 @@ export function NewProjectModal({ isOpen, onClose }) {
 
         try {
             const params = new URLSearchParams({ email });
-            const res = await fetch(`../api/validator/checkMember.php?${params.toString()}`, {
+            const res = await fetch(buildApiUrl(`/validator/checkMember.php?${params.toString()}`), {
                 headers: { 'Accept': 'application/json' }
             });
             if (!res.ok) throw new Error();

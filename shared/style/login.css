@@ -8,16 +8,16 @@ body {
     position: relative;
     z-index: 1;
     display: grid;
-    grid-template-columns: 1fr 40vw ;
+    grid-template-columns: 1fr 40vw;
     min-height: 100vh;
     background: var(--color-main-tertiary);
-    padding: var(--space-lg) ;
+    padding: var(--space-lg);
 }
 
 
 .auth-panel {
     background: var(--color-main-primary);
-    border-radius: 0 var(--radiusBox-md) var(--radiusBox-md) 0 ;
+    border-radius: 0 var(--radiusBox-md) var(--radiusBox-md) 0;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -27,7 +27,7 @@ body {
 }
 
 .auth-side {
-    border-radius: var(--radiusBox-md) 0 0 var(--radiusBox-md) ;
+    border-radius: var(--radiusBox-md) 0 0 var(--radiusBox-md);
 
     background-color: var(--color-main-primary, #0e0d0c);
     overflow: hidden;
@@ -67,13 +67,13 @@ body {
     margin-bottom: 0.5rem;
 }
 
-.line{
+.line {
     display: flex;
     flex-direction: row;
     gap: var(--space-base);
 }
 
-.logo-complete{
+.logo-complete {
     display: flex;
     flex-direction: column;
     gap: var(--space-xs);
@@ -92,6 +92,7 @@ body {
     display: flex;
     flex-direction: column;
     gap: 0.75rem;
+
     li {
         display: flex;
         align-items: center;
@@ -141,7 +142,6 @@ body {
 }
 
 
-
 .auth-stage {
     width: 100%;
     max-width: 380px;
@@ -165,10 +165,24 @@ body {
     grid-column: 1;
 }
 
+.title {
+    font-family: var(--font-together);
+    font-size: var(--text-xl);
+    color: var(--color-second-secondary);
+}
+
+.error-text {
+    font-family: var(--font-together);
+    color: var(--auth-error);
+}
+
+
 .auth-form-head {
     display: flex;
     flex-direction: row;
-    .titleForm{
+
+    .titleForm {
+        margin-left: 20px;
         padding-top: 15%;
         gap: var(--space-xxs);
         display: flex;
@@ -282,17 +296,21 @@ body {
         outline: none;
         padding: 0 38px 0 36px;
         transition: border-color 0.18s;
+
         &:first-child {
             padding-left: 12px;
         }
+
         &::placeholder {
             color: var(--color-main-quaternary);
         }
+
         &:focus {
             border-color: var(--accent);
             box-shadow: 0 0 0 3px var(--auth-accent-glow);
         }
     }
+
     &:focus-within > i.ti {
         color: var(--accent);
     }
@@ -313,6 +331,7 @@ body {
     font-size: 15px;
     cursor: pointer;
     transition: color 0.15s, background 0.15s;
+
     &:hover {
         background: var(--box-icon-color-hover);
         color: var(--color-second-tertiary);
@@ -325,6 +344,7 @@ body {
     color: var(--accent);
     opacity: 0.8;
     transition: opacity 0.15s;
+
     &:hover {
         opacity: 1;
     }
@@ -332,6 +352,7 @@ body {
 
 .auth-link-inline {
     color: var(--accent);
+
     &:hover {
         text-decoration: underline;
     }
@@ -347,12 +368,15 @@ body {
     cursor: pointer;
     user-select: none;
     margin-top: -0.25rem;
+
     input {
         display: none;
+
         &:checked ~ .check-box {
             background: var(--accent);
             border-color: var(--accent);
         }
+
         &:checked ~ .check-box::after {
             opacity: 1;
         }
@@ -368,6 +392,7 @@ body {
     background: var(--color-main-tertiary);
     position: relative;
     transition: background 0.15s, border-color 0.15s;
+
     &::after {
         content: '';
         position: absolute;
@@ -403,6 +428,7 @@ body {
     position: relative;
     overflow: hidden;
     width: 100%;
+
     &::before {
         content: '';
         position: absolute;
@@ -414,15 +440,19 @@ body {
         transform: skewX(-20deg);
         transition: left 0.35s ease;
     }
+
     &:hover {
         background: var(--accent-second);
     }
+
     &:hover::before {
         left: 160%;
     }
+
     &:active {
         transform: scale(0.98);
     }
+
     i {
         font-size: 16px;
     }
@@ -452,13 +482,16 @@ body {
     cursor: pointer;
     padding: 0;
     transition: color 0.15s;
+
     &:hover {
         color: var(--accent);
     }
+
     i {
         font-size: 13px;
         transition: transform 0.2s;
     }
+
     &:hover i {
         transform: translateX(3px);
     }
@@ -533,6 +566,7 @@ body {
     border: none;
     z-index: 1001;
     width: 10rem;
+
     button {
         position: absolute;
         font-family: var(--font-text);
@@ -547,6 +581,7 @@ body {
         z-index: 1001;
         transition: all 0.3s ease;
     }
+
     button:hover {
         color: var(--paper-hover);
     }

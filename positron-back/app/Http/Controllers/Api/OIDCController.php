@@ -131,10 +131,13 @@ class OIDCController extends Controller
             ], 502);
         }
 
-        if (empty($userInfo->email)) {
+        $email = $userInfo->all()['email'] ?? null;
+
+
+        if (empty($email)) {
             return response()->json([
                 'success' => false,
-                'message' => 'Aucune adresse e-mail n\'a été transmise par le fournisseur OIDC.',
+                'message' => 'Aucune adresse e-mail n\'a été transmise par le fournisseur OIDC (vérifier les scopes).' . json_encode($userInfo->all()),
             ], 422);
         }
 

@@ -1,72 +1,95 @@
-import React, { createContext, useContext, useState, useEffect } from "react";
-import { apiFetch } from "../api/client";
+import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import {
+    consumeSsoTokenFromUrl,
+    getAuthState,
+    getCurrentUser as fetchCurrentUser,
+    logoutUser,
+    refreshUser,
+    setAuthSession,
+    subscribeAuth,
+    updateStoredUser,
+} from "@shared/auth";
 
 const AuthContext = createContext(null);
 
-const extractUser = (payload) => {
-    if (!payload) return null;
-    if (payload.user) return payload.user;
-    if (Array.isArray(payload)) return payload[0] || null;
-    return payload;
-};
-
 export function AuthProvider({ children }) {
-    const [user, setUser] = useState(null);
-    const [loading, setLoading] = useState(true);
+    const [authState, setAuthState] = useState(() => {
+        consumeSsoTokenFromUrl();
+        return getAuthState();
+    });
+    const [loading, setLoading] = useState(() => {
+        const initial = getAuthState();
+        return Boolean(initial.token && !initial.user);
+    });
 
     useEffect(() => {
-        async function checkAuth() {
-            const token = localStorage.getItem("positron_token");
-            if (!token) {
-                setLoading(false);
-                return;
-            }
+        const unsubscribe = subscribeAuth((snapshot) => {
+            setAuthState(snapshot);
+        });
 
-            try {
-                const res = await apiFetch("/me");
-                const userObj = extractUser(res.data ?? res);
+        let active = true;
+        const initial = getAuthState();
 
-                if (res.success && userObj) {
-                    setUser(userObj);
-                } else {
-                    localStorage.removeItem("positron_token");
-                    setUser(null);
-                }
-            } catch (err) {
-                console.error("Échec checkAuth (/me) :", err);
-                localStorage.removeItem("positron_token");
-                setUser(null);
-            } finally {
-                setLoading(false);
-            }
+        if (initial.token) {
+            refreshUser()
+                .catch((err) => {
+                    console.error("Échec du rafraîchissement de session :", err);
+                })
+                .finally(() => {
+                    if (active) setLoading(false);
+                });
+        } else {
+            setLoading(false);
         }
 
-        checkAuth();
+        return () => {
+            active = false;
+            unsubscribe();
+        };
     }, []);
 
-    const login = (userData, token) => {
-        if (token) {
-            localStorage.setItem("positron_token", token);
-        } else {
-            console.warn("Aucun token reçu lors du login !", userData);
-        }
-        setUser(extractUser(userData));
-    };
+    const login = useCallback((userData, token) => {
+        const persisted = setAuthSession(userData, token);
+        setAuthState(getAuthState());
+        return persisted;
+    }, []);
 
-    const logout = async () => {
-        try {
-            await apiFetch("/logout", { method: "POST" });
-        } catch (err) {
-            console.error(err);
-        } finally {
-            localStorage.removeItem("positron_token");
-            sessionStorage.removeItem("together_user");
-            setUser(null);
-        }
-    };
+    const setUser = useCallback((updater) => {
+        const updated = updateStoredUser(updater);
+        setAuthState(getAuthState());
+        return updated;
+    }, []);
+
+    const getCurrentUser = useCallback(async (options) => {
+        const current = await fetchCurrentUser(options);
+        setAuthState(getAuthState());
+        return current;
+    }, []);
+
+    const refresh = useCallback(async (options) => {
+        const refreshed = await refreshUser(options);
+        setAuthState(getAuthState());
+        return refreshed;
+    }, []);
+
+    const logout = useCallback(async (options) => {
+        await logoutUser(options);
+        setAuthState(getAuthState());
+    }, []);
 
     return (
-        <AuthContext.Provider value={{ user, isAuthenticated: !!user, loading, login, logout }}>
+        <AuthContext.Provider
+            value={{
+                user: authState.user,
+                setUser,
+                isAuthenticated: authState.isAuthenticated,
+                loading,
+                getCurrentUser,
+                login,
+                logout,
+                refresh,
+            }}
+        >
             {children}
         </AuthContext.Provider>
     );

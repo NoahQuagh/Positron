@@ -14,3 +14,9 @@ Route::get('/details', [AuthController::class, 'details']);
 
 Route::get('/oidc', [OIDCController::class, 'details']);
 Route::match(['get', 'post'], '/oidc/callback', [OIDCController::class, 'callback']);
+
+Route::middleware(['auth:sanctum'])->group(function () {
+    Route::get('/me', [AuthController::class, 'me']);
+    Route::post('/refresh', [AuthController::class, 'refresh']);
+    Route::post('/logout', [AuthController::class, 'logout']);
+});

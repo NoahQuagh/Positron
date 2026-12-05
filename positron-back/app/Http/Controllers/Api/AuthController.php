@@ -32,19 +32,31 @@ class AuthController extends Controller
         }
 
         $token = $user->createToken('together-react-token')->plainTextToken;
+        $resolvedUser = (new UserResource($user))->resolve($request);
 
         return response()->json([
             'success' => true,
             'data' => [
                 'token' => $token,
-                new UserResource($user),
+                'user' => $resolvedUser['user'] ?? $resolvedUser,
             ],
         ], 200);
     }
 
     public function me(Request $request)
     {
-        $user = $request->user()->load([
+        $user = $request->user();
+
+        if (!$user || (int) $user->use_role_id === 3) {
+            $user?->currentAccessToken()?->delete();
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Session invalide ou compte désactivé.',
+            ], 401);
+        }
+
+        $user->load([
             'role',
             'preferences.theme',
             'preferences.langueRef',
@@ -57,9 +69,48 @@ class AuthController extends Controller
         ], 200);
     }
 
+    public function refresh(Request $request)
+    {
+        $user = $request->user();
+
+        if (!$user || (int) $user->use_role_id === 3) {
+            $user?->currentAccessToken()?->delete();
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Session invalide ou compte désactivé.',
+            ], 401);
+        }
+
+        $user->load([
+            'role',
+            'preferences.theme',
+            'preferences.langueRef',
+            'preferences.accentColorRef',
+        ]);
+
+        $newToken = null;
+        if ($request->boolean('rotate_token')) {
+            $currentToken = $request->user()->currentAccessToken();
+            $tokenName = $currentToken?->name ?: 'positron-auth-token';
+            $newToken = $user->createToken($tokenName)->plainTextToken;
+            $currentToken?->delete();
+        }
+
+        $resolvedUser = (new UserResource($user))->resolve($request);
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'user' => $resolvedUser['user'] ?? $resolvedUser,
+                ...($newToken !== null ? ['token' => $newToken] : []),
+            ],
+        ], 200);
+    }
+
     public function logout(Request $request)
     {
-        $request->user()->currentAccessToken()->delete();
+        $request->user()?->currentAccessToken()?->delete();
 
         return response()->json([
             'success' => true,

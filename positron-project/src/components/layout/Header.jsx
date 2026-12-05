@@ -21,8 +21,8 @@ export function Header({
     const {toggleSidebar} = useSidebar();
     const navigate = useNavigate();
 
-    const CurrentUser = user.firstName+' '+user.lastName;
-    const CurrentAvatar= user.avatarFileName;
+    const CurrentUser = `${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim() || user?.name || 'Utilisateur';
+    const CurrentAvatar = user?.avatarFileName ?? user?.avatarUrl ?? '';
 
     const handleSelectResult = (item) => {
         if (item.id === "dashboard") navigate("/dashboard");
