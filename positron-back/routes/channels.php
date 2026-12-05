@@ -1,29 +1,33 @@
 <?php
 
-use App\Models\DiagramsModel;
 use Illuminate\Support\Facades\Broadcast;
+use Illuminate\Support\Facades\DB;
 
-Broadcast::channel('diagram.{uuid}', function ($user, string $uuid) {
-    $diagram = (new DiagramsModel())->findByUuid($uuid);
+Broadcast::channel('diagram.{uuid}', function ($user, string$uuid) {
+    $diagram = DB::table('STU_DIAGRAMS')->where('sdi_uuid',$uuid)->first();
 
     if (!$diagram) {
         return false;
     }
 
-    $userId = $user->use_id ?? $user->id;
+    $userId = (int) ($user->use_id ?? $user->id);
 
-    // Autorise le propriétaire ou si le diagramme est public / partagé
-    if ($diagram->sdi_owner_id !== $userId && !$diagram->sdi_is_public) {
+    $isOwner = (int) $diagram->sdi_owner_id ===$userId;
+    $isInvited = DB::table('STU_DIAGRAM_COLLABORATORS')
+        ->where('sdc_diagram_id', $diagram->sdi_id)
+        ->where('sdc_user_id', $userId)
+        ->exists();
+
+    if (!$isOwner && !$isInvited) {
         return false;
     }
 
-    $firstName = $user->use_first_name ?? $user->first_name ?? '';
-    $lastName  = $user->use_last_name ?? $user->last_name ?? '';
-    $email     = $user->use_mail ?? $user->email ?? 'Utilisateur ' . $userId;
-
     return [
-        'id'    => (string) $userId,
-        'name'  => trim("$firstName $lastName") ?: $email,
-        'color' => '#' . substr(md5((string) $userId), 0, 6),
+        'id'             => $userId,
+        'firstName'      => $user->use_prenom ?? '',
+        'lastName'       => $user->use_nom ?? '',
+        'email'          => $user->use_email ?? '',
+        'avatarFileName' => $user->use_avatar_url ?? $user->use_avatar ?? null,
+        'color'          => '#3b82f6',
     ];
 });

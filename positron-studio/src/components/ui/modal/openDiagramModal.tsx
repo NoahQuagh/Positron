@@ -38,7 +38,7 @@ export function OpenDiagramModal({
         setLoading(true);
         setError(null);
 
-        apiFetch("/diagrams/mcd")
+        apiFetch("/diagrams")
             .then((res) => {
                 if (!cancelled) {
                     setDiagrams(Array.isArray(res?.data) ? res.data : []);
@@ -88,7 +88,7 @@ export function OpenDiagramModal({
         if (!window.confirm(`Supprimer définitivement le diagramme "${title}" ?`)) return;
 
         try {
-            await apiFetch(`/diagrams/mcd/${uuid}`, { method: "DELETE" });
+            await apiFetch(`/diagrams/${uuid}`, { method: "DELETE" });
             setDiagrams((prev) => prev.filter((d) => d.sdi_uuid !== uuid));
         } catch (err) {
             setError(err instanceof Error ? err.message : "Impossible de supprimer le diagramme.");
