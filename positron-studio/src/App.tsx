@@ -4,6 +4,7 @@ import { StudioHomePage } from "./pages/StudioHomePage";
 import { McdEditorPage } from "./pages/McdEditorPage";
 import type { JSX } from "react";
 
+
 function RedirectToCentralAuth() {
     const redirectTarget = encodeURIComponent(window.location.href);
     window.location.replace(`/auth/?redirect=${redirectTarget}`);
