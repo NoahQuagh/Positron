@@ -1,7 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import AuthView from "@/views/AuthView.vue";
-import AuthCallback from "@/views/AuthCallback.vue";
-import Profile from "@/views/Profile.vue";
+import AuthView from '@/views/AuthView.vue'
+import AuthCallback from '@/views/AuthCallback.vue'
+import Profile from '@/views/Profile.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -12,15 +12,20 @@ const router = createRouter({
       component: AuthView,
     },
     {
+      path: '/register',
+      name: 'register',
+      component: AuthView,
+    },
+    {
       path: '/oidc/callback',
       name: 'authcallback',
-      component: AuthCallback
+      component: AuthCallback,
     },
     {
       path: '/profile',
       name: 'profile',
-      component: Profile
-    }
+      component: Profile,
+    },
   ],
 })
 

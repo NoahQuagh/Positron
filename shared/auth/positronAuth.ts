@@ -11,6 +11,7 @@ export { API_BASE_URL, API_ORIGIN, buildApiUrl, resolveApiBaseUrl, resolveApiOri
 
 export const TOKEN_STORAGE_KEY = 'positron_token';
 export const USER_STORAGE_KEY = 'positron_user';
+export const REMEMBERED_EMAIL_KEY = 'positron_remembered_email';
 
 const LEGACY_TOKEN_KEY = 'access_token';
 const LEGACY_SESSION_USER_KEY = 'together_user';
@@ -20,6 +21,10 @@ export interface AuthStateSnapshot {
     user: User | null;
     token: string | null;
     isAuthenticated: boolean;
+}
+
+export interface SetAuthSessionOptions {
+    persistent?: boolean;
 }
 
 export interface GetCurrentUserOptions {
@@ -186,14 +191,43 @@ export function consumeSsoTokenFromUrl(paramName = 'token'): string | null {
     return urlToken;
 }
 
+function isSessionPersistent(): boolean {
+    if (!isBrowser()) return true;
+    const hasLocal = Boolean(window.localStorage.getItem(TOKEN_STORAGE_KEY));
+    const hasSession = Boolean(window.sessionStorage.getItem(TOKEN_STORAGE_KEY));
+    if (hasSession && !hasLocal) {
+        return false;
+    }
+    return true;
+}
+
+export function getRememberedEmail(): string {
+    if (!isBrowser()) return '';
+    return window.localStorage.getItem(REMEMBERED_EMAIL_KEY) || '';
+}
+
+export function setRememberedEmail(email: string | null): void {
+    if (!isBrowser()) return;
+    if (email && email.trim() !== '') {
+        window.localStorage.setItem(REMEMBERED_EMAIL_KEY, email.trim());
+    } else {
+        window.localStorage.removeItem(REMEMBERED_EMAIL_KEY);
+    }
+}
+
 export function getStoredToken(): string | null {
     if (!isBrowser()) {
         return null;
     }
 
-    const token = window.localStorage.getItem(TOKEN_STORAGE_KEY);
-    if (token && token.trim() !== '') {
-        return token;
+    const localToken = window.localStorage.getItem(TOKEN_STORAGE_KEY);
+    if (localToken && localToken.trim() !== '') {
+        return localToken;
+    }
+
+    const sessionToken = window.sessionStorage.getItem(TOKEN_STORAGE_KEY);
+    if (sessionToken && sessionToken.trim() !== '') {
+        return sessionToken;
     }
 
     const legacyToken = window.localStorage.getItem(LEGACY_TOKEN_KEY);
@@ -211,7 +245,10 @@ export function getStoredUser(): User | null {
         return null;
     }
 
-    const raw = window.localStorage.getItem(USER_STORAGE_KEY);
+    const raw =
+        window.localStorage.getItem(USER_STORAGE_KEY) ??
+        window.sessionStorage.getItem(USER_STORAGE_KEY);
+
     if (!raw) {
         return null;
     }
@@ -221,6 +258,7 @@ export function getStoredUser(): User | null {
         return extractUser(parsed);
     } catch {
         window.localStorage.removeItem(USER_STORAGE_KEY);
+        window.sessionStorage.removeItem(USER_STORAGE_KEY);
         return null;
     }
 }
@@ -236,21 +274,31 @@ export function getAuthState(): AuthStateSnapshot {
     };
 }
 
-export function setAuthSession(userInput: unknown, token?: string | null): User | null {
+export function setAuthSession(
+    userInput: unknown,
+    token?: string | null,
+    options: SetAuthSessionOptions = {}
+): User | null {
     if (!isBrowser()) {
         return extractUser(userInput);
     }
 
     ensureCrossTabSync();
 
+    const persistent = options.persistent ?? isSessionPersistent();
+    const targetStorage = persistent ? window.localStorage : window.sessionStorage;
+    const otherStorage = persistent ? window.sessionStorage : window.localStorage;
+
     if (typeof token === 'string' && token.trim() !== '') {
-        window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
+        targetStorage.setItem(TOKEN_STORAGE_KEY, token);
+        otherStorage.removeItem(TOKEN_STORAGE_KEY);
         window.localStorage.removeItem(LEGACY_TOKEN_KEY);
     }
 
     const normalizedUser = extractUser(userInput);
     if (normalizedUser) {
-        window.localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(normalizedUser));
+        targetStorage.setItem(USER_STORAGE_KEY, JSON.stringify(normalizedUser));
+        otherStorage.removeItem(USER_STORAGE_KEY);
         try {
             window.sessionStorage.setItem(
                 LEGACY_SESSION_USER_KEY,
@@ -282,6 +330,7 @@ export function updateStoredUser(
     if (!next) {
         if (isBrowser()) {
             window.localStorage.removeItem(USER_STORAGE_KEY);
+            window.sessionStorage.removeItem(USER_STORAGE_KEY);
         }
         notifyListeners(true);
         return null;
@@ -302,6 +351,8 @@ export function clearAuthSession(): void {
     window.localStorage.removeItem(LEGACY_TOKEN_KEY);
 
     try {
+        window.sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+        window.sessionStorage.removeItem(USER_STORAGE_KEY);
         window.sessionStorage.removeItem(LEGACY_SESSION_USER_KEY);
     } catch {
         // Ignorer si sessionStorage est restreint

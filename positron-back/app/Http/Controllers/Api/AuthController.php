@@ -5,7 +5,9 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
 use App\Models\User;
+use App\Models\UserPreference;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 
 class AuthController extends Controller
@@ -13,25 +15,42 @@ class AuthController extends Controller
     public function login(Request $request)
     {
         if (config('services.auth.disable_default_login')) {
-            return response()->json(['message' => 'Default login is disabled'], 403);
+            return response()->json([
+                'success' => false,
+                'message' => 'La connexion par e-mail et mot de passe est désactivée.',
+            ], 403);
         }
+
         $credentials = $request->validate([
             'email' => ['required', 'email'],
             'password' => ['required', 'string'],
+        ], [
+            'email.required' => 'L\'adresse e-mail est obligatoire.',
+            'email.email' => 'L\'adresse e-mail n\'est pas valide.',
+            'password.required' => 'Le mot de passe est obligatoire.',
         ]);
 
-        $user = User::with(['role', 'preferences.theme', 'preferences.langueRef', 'preferences.accentColorRef'])
-            ->where('use_email', $credentials['email'])
-            ->first();
+        $user = User::where('use_email', strtolower(trim($credentials['email'])))->first();
 
-        if (!$user || $user->use_role_id === 3 || !Hash::check($credentials['password'], $user->use_mot_de_passe)) {
+        if (!$user || (int) $user->use_role_id === 3 || !Hash::check($credentials['password'], $user->use_mot_de_passe)) {
             return response()->json([
                 'success' => false,
                 'message' => 'Identifiants incorrects ou compte désactivé.',
             ], 401);
         }
 
-        $token = $user->createToken('together-react-token')->plainTextToken;
+        UserPreference::firstOrCreate([
+            'tup_user_id' => $user->use_id,
+        ]);
+
+        $user->load([
+            'role',
+            'preferences.theme',
+            'preferences.langueRef',
+            'preferences.accentColorRef',
+        ]);
+
+        $token = $user->createToken('positron-auth-token')->plainTextToken;
         $resolvedUser = (new UserResource($user))->resolve($request);
 
         return response()->json([
@@ -41,6 +60,70 @@ class AuthController extends Controller
                 'user' => $resolvedUser['user'] ?? $resolvedUser,
             ],
         ], 200);
+    }
+
+    public function register(Request $request)
+    {
+        if (config('services.auth.disable_default_registration')) {
+            return response()->json([
+                'success' => false,
+                'message' => 'La création de compte est désactivée.',
+            ], 403);
+        }
+
+        $validated = $request->validate([
+            'firstName' => ['required', 'string', 'max:100'],
+            'lastName' => ['required', 'string', 'max:100'],
+            'email' => ['required', 'string', 'email', 'max:180', 'unique:TOG_USERS,use_email'],
+            'password' => ['required', 'string', 'min:8', 'confirmed'],
+            'acceptTerms' => ['accepted'],
+        ], [
+            'firstName.required' => 'Le prénom est obligatoire.',
+            'lastName.required' => 'Le nom est obligatoire.',
+            'email.required' => 'L\'adresse e-mail est obligatoire.',
+            'email.email' => 'L\'adresse e-mail n\'est pas valide.',
+            'email.unique' => 'Cette adresse e-mail est déjà utilisée.',
+            'password.required' => 'Le mot de passe est obligatoire.',
+            'password.min' => 'Le mot de passe doit contenir au moins 8 caractères.',
+            'password.confirmed' => 'Les mots de passe ne correspondent pas.',
+            'acceptTerms.accepted' => 'Vous devez accepter les CGU.',
+        ]);
+
+        $user = DB::transaction(static function () use ($validated): User {
+            $created = User::create([
+                'use_prenom' => trim($validated['firstName']),
+                'use_nom' => trim($validated['lastName']),
+                'use_email' => strtolower(trim($validated['email'])),
+                'use_mot_de_passe' => Hash::make($validated['password']),
+                'use_role_id' => 2,
+                'avatar_url' => null,
+            ]);
+
+            UserPreference::firstOrCreate([
+                'tup_user_id' => $created->use_id,
+            ]);
+
+            return $created;
+        });
+
+        $user->load([
+            'role',
+            'preferences.theme',
+            'preferences.langueRef',
+            'preferences.accentColorRef',
+        ]);
+
+        $token = $user->createToken('positron-auth-token')->plainTextToken;
+        $resolvedUser = (new UserResource($user))->resolve($request);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Compte créé avec succès.',
+            'data' => [
+                'token' => $token,
+                'user' => $resolvedUser['user'] ?? $resolvedUser,
+            ],
+        ], 201);
     }
 
     public function me(Request $request)

@@ -49,6 +49,15 @@ export interface AuthApiResponse<T> {
   data: T
 }
 
+export interface RegisterPayload {
+  firstName: string
+  lastName: string
+  email: string
+  password: string
+  password_confirmation: string
+  acceptTerms: boolean
+}
+
 export const authService = {
   async getLoginWays(): Promise<LoginWaysDTO> {
     const { data } = await api.get<LoginWaysDTO>('/auth/details')
@@ -73,6 +82,11 @@ export const authService = {
       email,
       password,
     })
+    return data
+  },
+
+  async register(payload: RegisterPayload): Promise<AuthApiResponse<UserAuthDTO>> {
+    const { data } = await api.post<AuthApiResponse<UserAuthDTO>>('/auth/register', payload)
     return data
   },
 }

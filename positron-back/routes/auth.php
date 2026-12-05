@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\OIDCController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/login', [AuthController::class, 'login']);
+Route::post('/register', [AuthController::class, 'register']);
 Route::get('/details', [AuthController::class, 'details']);
 
 Route::get('/oidc', [OIDCController::class, 'details']);

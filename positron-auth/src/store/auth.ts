@@ -1,13 +1,15 @@
 import { defineStore } from 'pinia'
-import { authService } from '@/api/auth.ts'
+import { authService, type RegisterPayload } from '@/api/auth.ts'
 import {
   extractToken,
   extractUser,
   getAuthState,
   getCurrentUser as fetchCurrentUser,
+  getRememberedEmail,
   logoutUser,
   refreshUser,
   setAuthSession,
+  setRememberedEmail,
   subscribeAuth,
   updateStoredUser,
 } from '@shared/auth'
@@ -42,9 +44,9 @@ export const useAuthStore = defineStore('auth', {
       })
     },
 
-    setSession(userData: unknown, token?: string | null): User | null {
+    setSession(userData: unknown, token?: string | null, persistent = true): User | null {
       this.initSync()
-      const persistedUser = setAuthSession(userData, token)
+      const persistedUser = setAuthSession(userData, token, { persistent })
       const current = getAuthState()
       this.user = current.user
       this.token = current.token
@@ -103,7 +105,11 @@ export const useAuthStore = defineStore('auth', {
       return saved && saved.startsWith('/') ? saved : null
     },
 
-    async loginClassic(email: string, password: string): Promise<User> {
+    getRememberedEmail(): string {
+      return getRememberedEmail()
+    },
+
+    async loginClassic(email: string, password: string, rememberMe = true): Promise<User> {
       const response = await authService.login(email, password)
       const token = extractToken(response)
       const user = extractUser(response)
@@ -112,7 +118,22 @@ export const useAuthStore = defineStore('auth', {
         throw new Error(response.message || 'Réponse de connexion invalide.')
       }
 
-      this.setSession(user, token)
+      setRememberedEmail(rememberMe ? email : null)
+      this.setSession(user, token, rememberMe)
+      return user
+    },
+
+    async registerClassic(payload: RegisterPayload): Promise<User> {
+      const response = await authService.register(payload)
+      const token = extractToken(response)
+      const user = extractUser(response)
+
+      if (!token || !user) {
+        throw new Error(response.message || "Réponse d'inscription invalide.")
+      }
+
+      setRememberedEmail(payload.email)
+      this.setSession(user, token, true)
       return user
     },
 
