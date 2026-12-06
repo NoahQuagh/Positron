@@ -1,4 +1,5 @@
-import type { McdDiagram } from "../../../types/mcd.ts";
+import type { McdDiagram } from "@/types/mcd.ts";
+import { studioToast } from "@/components/ui/ToastManager";
 
 export function triggerJsonImport(onLoaded: (diagram: McdDiagram) => void): void {
     const input = document.createElement("input");
@@ -32,7 +33,7 @@ export function triggerJsonImport(onLoaded: (diagram: McdDiagram) => void): void
                 onLoaded(diagram);
             } catch (err) {
                 console.error("Erreur lors de l'import JSON :", err);
-                alert("Fichier JSON invalide ou incompatible avec le format MCD.");
+                studioToast.error("Import JSON impossible", "Fichier JSON invalide ou incompatible avec le format MCD.");
             }
         };
 

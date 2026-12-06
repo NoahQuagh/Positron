@@ -1,0 +1,30 @@
+LICENCE LOGICIELLE PROPRIÉTAIRE — ÉCOSYSTÈME POSITRON
+Copyright (c) 2026 Positron. Tous droits réservés.
+
+1. OBJET ET PROPRIÉTÉ INTELLECTUELLE
+La suite logicielle « Positron », comprenant notamment la plateforme centrale « Positron Project », l'atelier de modélisation collaborative « Positron Studio », ainsi que l'ensemble de leurs modules, API, interfaces graphiques, architectures logicielles, algorithmes, bases de données, identités visuelles et documentations associées (ci-après collectivement désignés le « Logiciel »), est la propriété exclusive de son auteur/éditeur (ci-après le « Titulaire des droits »).
+
+Le Logiciel est protégé par les lois françaises et internationales relatives au droit d'auteur et à la propriété intellectuelle (notamment les articles L.111-1 et suivants et L.122-6 du Code de la propriété intellectuelle).
+
+2. CONCESSION DE DROITS D'UTILISATION
+Sous réserve du respect intégral des présentes conditions, le Titulaire des droits accorde à l'utilisateur autorisé un droit d'accès et d'utilisation personnel, non exclusif, non cessible et révocable sur tout ou partie des applications composant le Logiciel, strictement conforme à leur destination.
+
+3. RESTRICTIONS STRICTES
+Sauf autorisation écrite préalable et expresse du Titulaire des droits, il est strictement interdit de :
+  a) Copier, reproduire, dupliquer ou cloner tout ou partie du Logiciel, de ses applications (Project, Studio ou autres modules) ou de leurs interfaces ;
+  b) Distribuer, vendre, louer, concéder en sous-licence, publier ou mettre à disposition de tiers le Logiciel, son code source ou ses API ;
+  c) Modifier, adapter, traduire ou créer des œuvres dérivées à partir du Logiciel ;
+  d) Procéder à l'ingénierie inverse (reverse engineering), décompiler, désassembler ou tenter d'extraire le code source, les schémas de bases de données ou la logique interne du Logiciel, sauf dans les limites impératives prévues par la loi ;
+  e) Supprimer, masquer ou altérer toute mention de copyright, de marque ou de propriété figurant au sein de l'écosystème Positron.
+
+4. CONTENUS ET DONNÉES UTILISATEURS
+Les projets, documents, modèles, schémas (MCD/MLD), scripts et données créés ou importés par l'utilisateur au sein de Positron Project et Positron Studio demeurent la propriété exclusive de leurs auteurs respectifs. Le Titulaire des droits ne revendique aucun droit de propriété sur les contenus générés par les utilisateurs.
+
+5. ABSENCE DE GARANTIE ET LIMITATION DE RESPONSABILITÉ
+LE LOGICIEL EST FOURNI « EN L'ÉTAT », SANS GARANTIE D'AUCUNE SORTE, EXPRESSE OU IMPLICITE, Y COMPRIS MAIS SANS S'Y LIMITER LES GARANTIES DE QUALITÉ MARCHANDE, D'ADÉQUATION À UN USAGE PARTICULIER OU D'ABSENCE DE CONTREFAÇON. EN AUCUN CAS LE TITULAIRE DES DROITS NE POURRA ÊTRE TENU RESPONSABLE DE TOUT DOMMAGE DIRECT, INDIRECT, ACCESSOIRE OU CONSÉCUTIF (NOTAMMENT PERTE DE DONNÉES, INTERRUPTION DE SERVICE OU PRÉJUDICE FINANCIER) RÉSULTANT DE L'UTILISATION OU DE L'IMPOSSIBILITÉ D'UTILISER LE LOGICIEL.
+
+6. RÉSILIATION
+Tout manquement aux dispositions de la présente licence entraîne la résiliation immédiate et de plein droit des droits d'utilisation accordés, sans préjudice de toute action en justice que le Titulaire des droits pourrait engager pour obtenir réparation du préjudice subi.
+
+7. DROIT APPLICABLE
+La présente licence est régie et interprétée conformément au droit français. Tout litige relatif à son interprétation ou à son exécution relève de la compétence exclusive des tribunaux français compétents.

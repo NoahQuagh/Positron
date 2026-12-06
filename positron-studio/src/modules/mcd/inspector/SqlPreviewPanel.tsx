@@ -1,5 +1,6 @@
 import { useState, type CSSProperties } from "react";
 import type { SqlDialect } from "../generator/sqlGenerator";
+import { studioToast } from "@/components/ui/ToastManager";
 
 interface SqlPreviewPanelProps {
     sql: string;
@@ -12,9 +13,14 @@ export function SqlPreviewPanel({ sql, dialect, onDialectChange, onDownloadSql }
     const [copied, setCopied] = useState(false);
 
     const handleCopySql = async () => {
-        await navigator.clipboard.writeText(sql);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1800);
+        try {
+            await navigator.clipboard.writeText(sql);
+            setCopied(true);
+            studioToast.success("Script SQL copié", "Le code DDL a été copié dans le presse-papiers.");
+            setTimeout(() => setCopied(false), 1800);
+        } catch {
+            studioToast.error("Copie impossible", "L'accès au presse-papiers a été refusé par le navigateur.");
+        }
     };
 
     return (

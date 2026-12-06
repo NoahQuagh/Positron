@@ -5,8 +5,9 @@ import type {
     McdLink,
     McdAttribute,
     Cardinality,
-} from "../../../types/mcd.ts";
+} from "@/types/mcd.ts";
 import { parseWinDesignXml, type McdSchema, type WinDesignDataType } from "../generator/xmlGenerator.ts";
+import { studioToast } from "@/components/ui/ToastManager";
 
 const uid = () => Math.random().toString(36).slice(2, 9);
 
@@ -140,7 +141,7 @@ export function triggerWinDesignXmlImport(onLoaded: (diagram: McdDiagram) => voi
                 onLoaded(diagram);
             } catch (err) {
                 console.error("Erreur lors de l'import XML WinDesign :", err);
-                alert("Fichier XML WinDesign invalide ou corrompu.");
+                studioToast.error("Import XML impossible", "Fichier XML WinDesign invalide ou corrompu.");
             }
         };
 

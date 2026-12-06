@@ -1,14 +1,22 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { apiFetch } from "../../../api/client";
+import { studioToast } from "../ToastManager";
 
 export interface SavedDiagramSummary {
-    sdi_id: number;
-    sdi_uuid: string;
-    sdi_title: string;
-    sdi_description: string | null;
-    sdi_diagram_type_id: number;
-    sdi_is_public: boolean;
-    sdi_version: number;
+    id: number;
+    uuid: string;
+    owner_id: number;
+    is_owner: boolean;
+    title: string;
+    description: string | null;
+    type: {
+        id: number;
+        name: string | null;
+        code: string | null;
+    };
+    is_public: boolean;
+    version: number;
+    created_at: string;
     updated_at: string;
 }
 
@@ -64,8 +72,9 @@ export function OpenDiagramModal({
         const q = search.trim().toLowerCase();
         if (!q) return true;
         return (
-            d.sdi_title.toLowerCase().includes(q) ||
-            (d.sdi_description ?? "").toLowerCase().includes(q)
+            (d.title ?? "").toLowerCase().includes(q) ||
+            (d.description ?? "").toLowerCase().includes(q) ||
+            (d.type?.name ?? "").toLowerCase().includes(q)
         );
     });
 
@@ -77,7 +86,9 @@ export function OpenDiagramModal({
             await onSelectDiagram(uuid);
             onClose();
         } catch (err) {
-            setError(err instanceof Error ? err.message : "Erreur lors de l'ouverture du diagramme.");
+            const msg = err instanceof Error ? err.message : "Erreur lors de l'ouverture du diagramme.";
+            setError(msg);
+            studioToast.error("Ouverture impossible", msg);
         } finally {
             setOpeningUuid(null);
         }
@@ -89,9 +100,12 @@ export function OpenDiagramModal({
 
         try {
             await apiFetch(`/diagrams/${uuid}`, { method: "DELETE" });
-            setDiagrams((prev) => prev.filter((d) => d.sdi_uuid !== uuid));
+            setDiagrams((prev) => prev.filter((d) => d.uuid !== uuid));
+            studioToast.success("Diagramme supprimé", `« ${title || "Sans titre"} » a été supprimé.`);
         } catch (err) {
-            setError(err instanceof Error ? err.message : "Impossible de supprimer le diagramme.");
+            const msg = err instanceof Error ? err.message : "Impossible de supprimer le diagramme.";
+            setError(msg);
+            studioToast.error("Suppression impossible", msg);
         }
     };
 
@@ -109,11 +123,10 @@ export function OpenDiagramModal({
                     </button>
                 </div>
 
-                {/* Barre de recherche */}
                 <div style={{ padding: "12px 16px", borderBottom: "1px solid #27272a" }}>
                     <input
                         type="text"
-                        placeholder="Rechercher par titre ou description..."
+                        placeholder="Rechercher par titre, type ou description..."
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
                         autoFocus
@@ -121,7 +134,6 @@ export function OpenDiagramModal({
                     />
                 </div>
 
-                {/* Grille de cartes */}
                 <div style={scrollAreaStyle}>
                     {loading && (
                         <div style={emptyStateStyle}>Chargement de vos diagrammes...</div>
@@ -140,51 +152,50 @@ export function OpenDiagramModal({
                     {!loading && !error && filteredDiagrams.length > 0 && (
                         <div style={gridStyle}>
                             {filteredDiagrams.map((item) => {
-                                const isCurrent = item.sdi_uuid === currentUuid;
-                                const isOpening = openingUuid === item.sdi_uuid;
+                                const isCurrent = item.uuid === currentUuid;
+                                const isOpening = openingUuid === item.uuid;
+                                const typeBadge = item.type?.code || item.type?.name || item.type?.id;
 
                                 return (
                                     <div
-                                        key={item.sdi_uuid}
-                                        onClick={() => handleOpen(item.sdi_uuid)}
+                                        key={item.uuid}
+                                        onClick={() => handleOpen(item.uuid)}
                                         style={{
                                             ...diagramCardStyle,
                                             outline: isCurrent ? "3px solid #2563eb" : "none",
                                             opacity: openingUuid && !isOpening ? 0.5 : 1,
                                         }}
-                                        title={item.sdi_title || "Sans titre"}
+                                        title={item.title || "Sans titre"}
                                     >
-                                        {/* Haut de carte : Pilule + bouton supprimer */}
                                         <div style={cardTopRowStyle}>
                                             <span style={pillBadgeStyle}>
-                                                v{item.sdi_version}
+                                                v{item.version}
                                             </span>
 
-                                            <button
-                                                type="button"
-                                                onClick={(e) => handleDelete(e, item.sdi_uuid, item.sdi_title)}
-                                                style={cardDeleteBtnStyle}
-                                                title="Supprimer ce diagramme"
-                                            >
-                                                <i className="ti ti-trash" />
-                                            </button>
+                                            {item.is_owner && (
+                                                <button
+                                                    type="button"
+                                                    onClick={(e) => handleDelete(e, item.uuid, item.title)}
+                                                    style={cardDeleteBtnStyle}
+                                                    title="Supprimer ce diagramme"
+                                                >
+                                                    <i className="ti ti-trash" />
+                                                </button>
+                                            )}
                                         </div>
 
-                                        {/* Double ligne horizontale (fidèle à ta maquette) */}
                                         <div style={dividerLinesWrapperStyle}>
                                             <div style={thinLineStyle} />
                                             <div style={thinLineStyle} />
                                         </div>
 
-                                        {/* Centre : Logo du diagramme + titre */}
                                         <div style={cardCenterStyle}>
                                             <div style={diagramLogoCircleStyle}>
-                                                {/* Icône Tabler MCD / schéma relationnel */}
                                                 <i className="ti ti-schema" style={{ fontSize: 30, color: "#1e3a5f" }} />
                                             </div>
 
                                             <div style={cardTitleStyle}>
-                                                {isOpening ? "Ouverture..." : item.sdi_title || "Sans titre"}
+                                                {isOpening ? "Ouverture..." : item.title || "Sans titre"}
                                             </div>
 
                                             <div style={cardDateStyle}>
@@ -196,13 +207,12 @@ export function OpenDiagramModal({
                                             </div>
                                         </div>
 
-                                        {/* Bas de carte : Indicateur ouvert + initiale / "C" en bas à droite */}
                                         <div style={cardBottomRowStyle}>
                                             <span style={openStatusStyle}>
-                                                {isCurrent ? "Ouvert" : ""}
+                                                {isCurrent ? "Ouvert" : !item.is_owner ? "Partagé" : ""}
                                             </span>
                                             <span style={cornerLetterStyle}>
-                                                C
+                                                {typeBadge}
                                             </span>
                                         </div>
                                     </div>

@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class DiagramsModel extends Model
@@ -27,16 +29,83 @@ class DiagramsModel extends Model
     protected $casts = [
         'sdi_diagram'   => 'array',
         'sdi_is_public' => 'boolean',
-        'sdi_version'   => 'integer',
+        'sdi_version'   => 'float',
+        'created_at'    => 'datetime',
+        'updated_at'    => 'datetime',
     ];
 
-    /**
-     * Recherche un diagramme par son UUID (et vérifie optionnellement le propriétaire).
-     */
     public function findByUuid(string $uuid): ?self
     {
-        $query = $this->where('sdi_uuid', $uuid);
-        return $query->first();
+        return self::query()
+            ->leftJoin('STU_TYPE_DIAGRAMS as std', 'std.std_id', '=', 'STU_DIAGRAMS.sdi_diagram_type_id')
+            ->where('sdi_uuid', $uuid)
+            ->select(
+                'STU_DIAGRAMS.*',
+                'std.std_label as type_code',
+                'std.std_label_long as type_name'
+            )
+            ->first();
+    }
+
+    public function isOwner(int $userId): bool
+    {
+        return (int) $this->sdi_owner_id === $userId;
+    }
+
+    public function isCollaborator(int $userId): bool
+    {
+        return DB::table('STU_DIAGRAM_COLLABORATORS')
+            ->where('sdc_diagram_id', $this->sdi_id)
+            ->where('sdc_user_id', $userId)
+            ->exists();
+    }
+
+    public function canView(int $userId): bool
+    {
+        return $this->isOwner($userId)
+            || $this->isCollaborator($userId)
+            || (bool) $this->sdi_is_public;
+    }
+
+    public function canEdit(int $userId): bool
+    {
+        return $this->isOwner($userId) || $this->isCollaborator($userId);
+    }
+
+    /**
+     * Liste les diagrammes d'un utilisateur (propriétaire + partagés) avec jointure sur STU_TYPE_DIAGRAMS.
+     */
+    public static function getForUser(int $userId): Collection
+    {
+        $sharedDiagramIds = DB::table('STU_DIAGRAM_COLLABORATORS')
+            ->where('sdc_user_id', $userId)
+            ->pluck('sdc_diagram_id');
+
+        return self::query()
+            ->leftJoin('STU_TYPE_DIAGRAMS as std', 'std.std_id', '=', 'STU_DIAGRAMS.sdi_diagram_type_id')
+            ->where(function ($query) use ($userId, $sharedDiagramIds) {
+                $query->where('STU_DIAGRAMS.sdi_owner_id', $userId)
+                    ->orWhereIn('STU_DIAGRAMS.sdi_id', $sharedDiagramIds);
+            })
+            ->orderByDesc('STU_DIAGRAMS.updated_at')
+            ->get([
+                'STU_DIAGRAMS.sdi_id',
+                'STU_DIAGRAMS.sdi_uuid',
+                'STU_DIAGRAMS.sdi_owner_id',
+                'STU_DIAGRAMS.sdi_title',
+                'STU_DIAGRAMS.sdi_description',
+                'STU_DIAGRAMS.sdi_diagram_type_id',
+                'STU_DIAGRAMS.sdi_is_public',
+                'STU_DIAGRAMS.sdi_version',
+                'STU_DIAGRAMS.created_at',
+                'STU_DIAGRAMS.updated_at',
+                'std.std_label as type_code',
+                'std.std_label_long as type_name',
+            ])
+            ->map(function (self $diagram) use ($userId) {
+                $diagram->is_owner = $diagram->isOwner($userId);
+                return $diagram;
+            });
     }
 
     /**
@@ -46,7 +115,7 @@ class DiagramsModel extends Model
     {
         $now = now();
 
-        return self::create([
+        $created = self::create([
             'sdi_uuid'            => $data['sdi_uuid'] ?? (string) Str::uuid(),
             'sdi_owner_id'        => $ownerId,
             'sdi_title'           => $data['sdi_title'] ?? 'Sans titre',
@@ -58,15 +127,17 @@ class DiagramsModel extends Model
             'created_at'          => $now,
             'updated_at'          => $now,
         ]);
+
+        return $this->findByUuid($created->sdi_uuid) ?? $created;
     }
 
-    public function updateDiagram(string $uuid, int $userId, array $data): ?self
+    /**
+     * Met à jour un diagramme existant.
+     */
+    public function updateDiagram(string $uuid, int $ownerId, array $data): ?self
     {
-        $diagram = $this->where('sdi_uuid', $uuid)
-            ->where(function ($q) use ($userId) {
-                $q->where('sdi_owner_id', $userId)
-                    ->orWhere('sdi_is_public', true);
-            })
+        $diagram = self::where('sdi_uuid', $uuid)
+            ->where('sdi_owner_id', $ownerId)
             ->first();
 
         if (!$diagram) {
@@ -74,17 +145,59 @@ class DiagramsModel extends Model
         }
 
         $diagram->update([
-            'sdi_title'       => $data['sdi_title'] ?? $diagram->sdi_title,
-            'sdi_description' => array_key_exists('sdi_description', $data)
+            'sdi_title'           => $data['sdi_title'] ?? $diagram->sdi_title,
+            'sdi_description'     => array_key_exists('sdi_description', $data)
                 ? $data['sdi_description']
                 : $diagram->sdi_description,
-            'sdi_diagram'     => $data['sdi_diagram'] ?? $diagram->sdi_diagram,
-            'sdi_is_public'   => $data['sdi_is_public'] ?? $diagram->sdi_is_public,
-            'sdi_version'     => $diagram->sdi_version + 1,
-            'updated_at'      => now(),
+            'sdi_diagram_type_id' => $data['sdi_diagram_type_id'] ?? $diagram->sdi_diagram_type_id,
+            'sdi_diagram'         => $data['sdi_diagram'] ?? $diagram->sdi_diagram,
+            'sdi_is_public'       => $data['sdi_is_public'] ?? $diagram->sdi_is_public,
+            'sdi_version'         => round((float) $diagram->sdi_version + 0.1, 1),
+            'updated_at'          => now(),
         ]);
 
-        return $diagram->fresh();
+        return $this->findByUuid($uuid);
     }
 
+    /**
+     * Supprime un diagramme uniquement si l'utilisateur en est propriétaire.
+     */
+    public static function deleteByUuidAndOwner(string $uuid, int $ownerId): bool
+    {
+        $diagram = self::where('sdi_uuid', $uuid)
+            ->where('sdi_owner_id', $ownerId)
+            ->first();
+
+        if (!$diagram) {
+            return false;
+        }
+
+        return (bool) $diagram->delete();
+    }
+
+    public static function titleExistsForOwner(int $ownerId, string $title, ?string $excludeUuid = null): bool
+    {
+        $query = self::where('sdi_owner_id', $ownerId)
+            ->where('sdi_title', $title);
+
+        if ($excludeUuid !== null) {
+            $query->where('sdi_uuid', '!=', $excludeUuid);
+        }
+
+        return $query->exists();
+    }
+
+    public static function resolveUniqueTitle(int $ownerId, string $baseTitle, ?string $excludeUuid = null): string
+    {
+        $title = trim($baseTitle) ?: 'Sans titre';
+        $candidate = $title;
+        $counter = 2;
+
+        while (self::titleExistsForOwner($ownerId, $candidate, $excludeUuid)) {
+            $candidate = "{$title} ({$counter})";
+            $counter++;
+        }
+
+        return $candidate;
+    }
 }

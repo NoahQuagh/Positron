@@ -1,7 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import '@shared/assets/css/root.css';
-import '@shared/assets/css/btn.css';
+import '@shared/style/studio/root.css';
+import '@shared/style/studio/btn.css';
 import './index.css';
 import App from './App.tsx'
 

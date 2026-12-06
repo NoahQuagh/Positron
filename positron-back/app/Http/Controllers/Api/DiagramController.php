@@ -3,9 +3,10 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Resources\DiagramResource;
 use App\Models\DiagramsModel;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 class DiagramController extends Controller
 {
@@ -28,7 +29,7 @@ class DiagramController extends Controller
 
         $payload = [
             'sdi_uuid'            => $uuid,
-            'sdi_title'           => $validated['diagram_title'] ?? 'Sans titre',
+            'sdi_title'           => trim((string) ($validated['diagram_title'] ?? '')) ?: 'Sans titre',
             'sdi_description'     => $validated['diagram_description'] ?? null,
             'sdi_diagram_type_id' => $validated['diagram_type'] ?? 1,
             'sdi_diagram'         => $validated['diagram'],
@@ -36,23 +37,20 @@ class DiagramController extends Controller
         ];
 
         $existing = $uuid ? $diagramModel->findByUuid($uuid) : null;
+        $ownerId = $existing ? (int) $existing->sdi_owner_id : $userId;
 
         if ($existing) {
-            $isOwner = (int) $existing->sdi_owner_id === $userId;
-            $isInvited = DB::table('STU_DIAGRAM_COLLABORATORS')
-                ->where('sdc_diagram_id', $existing->sdi_id)
-                ->where('sdc_user_id', $userId)
-                ->exists();
-
-            if (!$isOwner && !$isInvited) {
+            if (!$existing->canEdit($userId)) {
                 return response()->json([
                     'success' => false,
                     'message' => 'Accès refusé pour modifier ce diagramme.',
                 ], 403);
             }
 
-            // On passe sdi_owner_id au modèle pour que updateDiagram trouve bien la ligne
-            $savedDiagram = $diagramModel->updateDiagram($uuid, (int) $existing->sdi_owner_id, $payload);
+            // Si un autre diagramme du propriétaire a déjà ce titre, on évite l'erreur SQL
+            $payload['sdi_title'] = DiagramsModel::resolveUniqueTitle($ownerId, $payload['sdi_title'], $uuid);
+
+            $savedDiagram = $diagramModel->updateDiagram($uuid, $ownerId, $payload);
 
             if (!$savedDiagram) {
                 return response()->json([
@@ -61,12 +59,20 @@ class DiagramController extends Controller
                 ], 500);
             }
         } else {
+            // À la création : on refuse si le titre existe déjà pour cet utilisateur
+            if (DiagramsModel::titleExistsForOwner($userId, $payload['sdi_title'])) {
+                return response()->json([
+                    'success' => false,
+                    'message' => "Vous avez déjà un diagramme nommé « {$payload['sdi_title']} ». Choisissez un autre titre.",
+                ], 422);
+            }
+
             $savedDiagram = $diagramModel->newDiagram($userId, $payload);
         }
 
         return response()->json([
             'success' => true,
-            'data'    => $savedDiagram,
+            'data'    => new DiagramResource($savedDiagram),
         ], 200);
     }
 
@@ -84,13 +90,7 @@ class DiagramController extends Controller
             ], 404);
         }
 
-        $isOwner = (int) $diagram->sdi_owner_id === $userId;
-        $isInvited = DB::table('STU_DIAGRAM_COLLABORATORS')
-            ->where('sdc_diagram_id', $diagram->sdi_id)
-            ->where('sdc_user_id', $userId)
-            ->exists();
-
-        if (!$isOwner && !$isInvited && !$diagram->sdi_is_public) {
+        if (!$diagram->canView($userId)) {
             return response()->json([
                 'success' => false,
                 'message' => 'Accès non autorisé à ce diagramme.',
@@ -99,7 +99,7 @@ class DiagramController extends Controller
 
         return response()->json([
             'success' => true,
-            'data'    => $diagram,
+            'data'    => new DiagramResource($diagram),
         ], 200);
     }
 
@@ -111,32 +111,11 @@ class DiagramController extends Controller
         $user = $request->user();
         $userId = (int) ($user->use_id ?? $user->id);
 
-        $sharedDiagramIds = DB::table('STU_DIAGRAM_COLLABORATORS')
-            ->where('sdc_user_id', $userId)
-            ->pluck('sdc_diagram_id');
-
-        $diagrams = DiagramsModel::where('sdi_owner_id', $userId)
-            ->orWhereIn('sdi_id', $sharedDiagramIds)
-            ->orderByDesc('updated_at')
-            ->get([
-                'sdi_id',
-                'sdi_uuid',
-                'sdi_owner_id',
-                'sdi_title',
-                'sdi_description',
-                'sdi_diagram_type_id',
-                'sdi_is_public',
-                'sdi_version',
-                'updated_at',
-            ])
-            ->map(function ($d) use ($userId) {
-                $d->is_owner = (int) $d->sdi_owner_id === $userId;
-                return $d;
-            });
+        $diagrams = DiagramsModel::getForUser($userId);
 
         return response()->json([
             'success' => true,
-            'data'    => $diagrams,
+            'data'    => DiagramResource::collection($diagrams),
         ], 200);
     }
 
@@ -145,18 +124,14 @@ class DiagramController extends Controller
         $user = $request->user();
         $userId = (int) ($user->use_id ?? $user->id);
 
-        $diagram = DiagramsModel::where('sdi_uuid', $uuid)
-            ->where('sdi_owner_id', $userId)
-            ->first();
+        $deleted = DiagramsModel::deleteByUuidAndOwner($uuid, $userId);
 
-        if (!$diagram) {
+        if (!$deleted) {
             return response()->json([
                 'success' => false,
                 'message' => 'Diagramme introuvable ou accès refusé.',
             ], 404);
         }
-
-        $diagram->delete();
 
         return response()->json([
             'success' => true,

@@ -1,5 +1,5 @@
 import type { PointerEvent } from "react";
-import type { McdAssociation } from "../../../types/mcd.ts";
+import type { McdAssociation } from "@/types/mcd.ts";
 
 interface McdAssocNodeProps {
     association: McdAssociation;

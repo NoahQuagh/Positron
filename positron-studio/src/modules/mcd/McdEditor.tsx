@@ -33,13 +33,21 @@ import { MenuBar } from "../../components/ui/MenuBar";
 import { OpenDiagramModal } from "../../components/ui/modal/openDiagramModal";
 import { useAuth } from "../../context/AuthContext";
 import { useNavigate } from "react-router-dom";
-import {ShareDiagramModal} from "../../components/ui/modal/ShareDiagramModal.tsx";
+import { ShareDiagramModal } from "../../components/ui/modal/ShareDiagramModal.tsx";
+import { studioToast } from "../../components/ui/ToastManager";
 
 export interface McdEditorProps {
     diagramUuid?: string | null;
 }
 
-export function McdEditor({ diagramUuid = null }: McdEditorProps) {
+import type { DiagramMeta } from "../../pages/McdEditorPage";
+
+export interface McdEditorProps {
+    diagramUuid?: string | null;
+    onDiagramMetaChange?: (meta: DiagramMeta) => void;
+}
+
+export function McdEditor({ diagramUuid = null, onDiagramMetaChange }: McdEditorProps) {
     const navigate = useNavigate();
     const [canvasView, setCanvasView] = useState<CanvasViewMode>("mcd");
     const [rightPanel, setRightPanel] = useState<RightPanelMode>("inspector");
@@ -69,12 +77,10 @@ export function McdEditor({ diagramUuid = null }: McdEditorProps) {
 
     const activeCartouche = diagram.mldCartouche ?? DEFAULT_CARTOUCHE;
 
-    // 1. États de sélection
     const [selectedItems, setSelectedItems] = useState<SelectedItem[]>([{ kind: "entity", id: "ent_client" }]);
     const [selectedMldTableId, setSelectedMldTableId] = useState<string | null>(null);
     const [selectedMldCommentId, setSelectedMldCommentId] = useState<string | null>(null);
 
-    // 2. Liaisons (associations, héritages, CIF)
     const linking = useMcdLinking({
         diagram,
         updateDiagram,
@@ -87,7 +93,6 @@ export function McdEditor({ diagramUuid = null }: McdEditorProps) {
 
     const deleteSelectedRef = useRef<() => void>(() => {});
 
-    // 3. Logique de sélection, lasso & raccourcis clavier
     const selection = useMcdSelection({
         diagram,
         canvasView,
@@ -124,7 +129,6 @@ export function McdEditor({ diagramUuid = null }: McdEditorProps) {
         ? (diagram.comments ?? []).find((c) => c.id === selectedMldCommentId) ?? null
         : null;
 
-    // 4. Actions CRUD du diagramme
     const actions = useMcdDiagramActions({
         diagram,
         updateDiagram,
@@ -146,14 +150,23 @@ export function McdEditor({ diagramUuid = null }: McdEditorProps) {
 
     deleteSelectedRef.current = actions.deleteSelected;
 
-    const handleResetSelectionAndView = useCallback((view?: CanvasViewMode) => {
-        setSelectedItems([]);
-        setSelectedMldTableId(null);
-        setSelectedMldCommentId(null);
-        linking.setLinkingTarget(null);
-        linking.setAssocSession(null);
-        if (view) setCanvasView(view);
-    }, []);
+    const lastLoadedUuidRef = useRef<string | null>(null);
+
+    const handleResetSelectionAndView = useCallback(
+        (view?: CanvasViewMode, clearUrl = false) => {
+            setSelectedItems([]);
+            setSelectedMldTableId(null);
+            setSelectedMldCommentId(null);
+            linking.setLinkingTarget(null);
+            linking.setAssocSession(null);
+            if (view) setCanvasView(view);
+            if (clearUrl) {
+                lastLoadedUuidRef.current = null;
+                navigate("/mcd", { replace: true });
+            }
+        },
+        [navigate]
+    );
 
     const persistence = useMcdPersistence({
         diagram,
@@ -163,18 +176,26 @@ export function McdEditor({ diagramUuid = null }: McdEditorProps) {
     });
 
     useEffect(() => {
-        if (diagramUuid && diagramUuid !== persistence.diagramUuid) {
-            persistence.loadDiagramByUuid(diagramUuid);
+        if (!diagramUuid) {
+            lastLoadedUuidRef.current = null;
+            return;
         }
-    }, [diagramUuid]);
+
+        if (diagramUuid !== persistence.diagramUuid && lastLoadedUuidRef.current !== diagramUuid) {
+            lastLoadedUuidRef.current = diagramUuid;
+            persistence.loadDiagramByUuid(diagramUuid).catch((err) => {
+                lastLoadedUuidRef.current = null;
+                console.error("Impossible de charger le diagramme :", err);
+            });
+        }
+    }, [diagramUuid, persistence.diagramUuid, persistence.loadDiagramByUuid]);
 
     useEffect(() => {
         setRoomUuid(persistence.diagramUuid);
 
         if (persistence.diagramUuid && persistence.diagramUuid !== diagramUuid) {
+            lastLoadedUuidRef.current = persistence.diagramUuid;
             navigate(`/mcd/${persistence.diagramUuid}`, { replace: true });
-        } else if (!persistence.diagramUuid && diagramUuid) {
-            navigate("/mcd", { replace: true });
         }
     }, [persistence.diagramUuid, diagramUuid, navigate]);
 
@@ -203,7 +224,7 @@ export function McdEditor({ diagramUuid = null }: McdEditorProps) {
             inheritances: inhMap.size
                 ? (prev.inheritances ?? []).map((i) => (inhMap.has(i.id) ? { ...i, ...inhMap.get(i.id)! } : i))
                 : prev.inheritances,
-            cif: cifMap.size
+            cifs: cifMap.size
                 ? (prev.cifs ?? []).map((c) => (cifMap.has(c.id) ? { ...c, ...cifMap.get(c.id)! } : c))
                 : prev.cifs,
             comments: comMap.size
@@ -325,6 +346,7 @@ export function McdEditor({ diagramUuid = null }: McdEditorProps) {
         a.download = `schema_${dialect}.sql`;
         a.click();
         URL.revokeObjectURL(url);
+        studioToast.success("Script SQL exporté", `Le fichier schema_${dialect}.sql a été téléchargé.`);
     };
 
     const mcdMenus = useMcdMenuBar({
@@ -342,6 +364,7 @@ export function McdEditor({ diagramUuid = null }: McdEditorProps) {
             updateDiagram(() => imported);
             handleResetSelectionAndView("mcd");
             persistence.detachFromRemote();
+            studioToast.info("Diagramme importé", "Le fichier a été chargé localement dans l'éditeur.");
         },
         onDownloadSql: handleDownloadSql,
         onSelectAll: () =>
@@ -366,6 +389,22 @@ export function McdEditor({ diagramUuid = null }: McdEditorProps) {
         },
         onChangeDialect: setDialect,
     });
+
+    useEffect(() => {
+        onDiagramMetaChange?.({
+            title: activeCartouche.title || "Sans titre",
+            isUnsaved: !persistence.diagramUuid || persistence.hasUnsavedChanges,
+            isSaving: persistence.isSaving,
+            lastSavedAt: persistence.lastSavedAt,
+        });
+    }, [
+        activeCartouche.title,
+        persistence.diagramUuid,
+        persistence.hasUnsavedChanges,
+        persistence.isSaving,
+        persistence.lastSavedAt,
+        onDiagramMetaChange,
+    ]);
 
     const activeViewport = canvasView === "mcd" ? mcdViewport : mldViewport;
     const mcdComments = (diagram.comments ?? []).filter((c) => c.view === "mcd");
@@ -597,6 +636,7 @@ export function McdEditor({ diagramUuid = null }: McdEditorProps) {
                 currentUuid={persistence.diagramUuid}
                 onClose={() => setIsOpenModalOpen(false)}
                 onSelectDiagram={async (selectedUuid) => {
+                    lastLoadedUuidRef.current = selectedUuid;
                     await persistence.loadDiagramByUuid(selectedUuid);
                     navigate(`/mcd/${selectedUuid}`, { replace: true });
                 }}

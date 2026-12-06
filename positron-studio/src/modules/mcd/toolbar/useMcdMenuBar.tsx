@@ -1,11 +1,12 @@
-import type { McdDiagram, MldCartouche, MldTable } from "../../../types/mcd.ts";
+import type { McdDiagram, MldCartouche, MldTable } from "@/types/mcd.ts";
 import type { SqlDialect } from "../generator/sqlGenerator";
-import type { MenuBarCategory } from "../../../components/ui/MenuBar";
+import type { MenuBarCategory } from "@/components/ui/MenuBar";
 import type { CanvasViewMode, RightPanelMode } from "../constants/initialDiagram";
 import { downloadWinDesignXml } from "../export/export-xml";
 import { triggerWinDesignXmlImport } from "../import/import-xml";
 import { triggerJsonImport } from "../import/import-json";
 import { downloadMldPdf } from "../export/export-pdf";
+import { studioToast } from "@/components/ui/ToastManager";
 
 interface UseMcdMenuBarParams {
     diagram: McdDiagram;
@@ -38,7 +39,7 @@ export function useMcdMenuBar(params: UseMcdMenuBarParams): MenuBarCategory[] {
     return [
         {
             id: "file",
-            label: "Fichier",
+            label: " Fichier",
             items: [
                 { id: "new", label: "Nouveau", icon: "ti ti-file-plus", onClick: params.onResetDiagram },
                 { id: "save", label: "Enregistrer", icon: "ti ti-device-floppy", onClick: params.onSaveDiagram },
@@ -76,7 +77,9 @@ export function useMcdMenuBar(params: UseMcdMenuBarParams): MenuBarCategory[] {
                             id: "export_pdf",
                             label: "MLD (.pdf)",
                             icon: "ti ti-file-type-pdf",
-                            onClick: () => downloadMldPdf(params.mldTables, params.activeCartouche, params.dialect, "schema_mld.pdf"),
+                            onClick: () => {
+                                downloadMldPdf(params.mldTables, params.activeCartouche, params.dialect, "schema_mld.pdf");
+                            },
                         },
                         {
                             id: "export_json",
@@ -90,13 +93,17 @@ export function useMcdMenuBar(params: UseMcdMenuBarParams): MenuBarCategory[] {
                                 a.download = "diagramme_mcd.json";
                                 a.click();
                                 URL.revokeObjectURL(url);
+                                studioToast.success("Export JSON terminé", "Le fichier diagramme_mcd.json a été téléchargé.");
                             },
                         },
                         {
                             id: "export_xml",
                             label: "MCD (.xml)",
                             icon: "ti ti-file-type-xml",
-                            onClick: () => downloadWinDesignXml(params.diagram, "diagramme_windesign.xml"),
+                            onClick: () => {
+                                downloadWinDesignXml(params.diagram, "diagramme_windesign.xml");
+                                studioToast.success("Export XML terminé", "Le fichier diagramme_windesign.xml a été généré.");
+                            },
                         },
                     ],
                 },
@@ -196,7 +203,11 @@ export function useMcdMenuBar(params: UseMcdMenuBarParams): MenuBarCategory[] {
                             checked: params.dialect === "postgresql",
                             onClick: () => params.onChangeDialect("postgresql"),
                         },
-                        { id: "dialect_oracl", label: "Oracle", checked: null, onClick: null },
+                        {
+                            id: "dialect_oracl",
+                            label: "Oracle",
+                            checked: undefined,
+                            onClick: null },
                     ],
                 },
             ],

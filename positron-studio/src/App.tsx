@@ -3,6 +3,7 @@ import { AuthProvider, useAuth } from "./context/AuthContext";
 import { StudioHomePage } from "./pages/StudioHomePage";
 import { McdEditorPage } from "./pages/McdEditorPage";
 import type { JSX } from "react";
+import { ToastProvider } from "./components/ui/ToastNotification";
 
 
 function RedirectToCentralAuth() {
@@ -74,9 +75,11 @@ function AppRoutes() {
 export default function App() {
     return (
         <AuthProvider>
-            <BrowserRouter basename="/studio">
-                <AppRoutes />
-            </BrowserRouter>
+            <ToastProvider>
+                <BrowserRouter basename="/studio">
+                    <AppRoutes />
+                </BrowserRouter>
+            </ToastProvider>
         </AuthProvider>
     );
 }

@@ -2,6 +2,7 @@ import { useState, useEffect, type CSSProperties, type FormEvent } from "react";
 import type { CollaboratorMember } from "../../diagram-engine/useCollaborativeDiagram";
 import { apiFetch } from "@/api/client.ts";
 import { CustomAvatar } from "../CustomAvatar";
+import { studioToast } from "../ToastManager";
 
 export interface InvitedCollaborator {
     id: number | string;
@@ -41,8 +42,8 @@ export function ShareDiagramModal({
     const [error, setError] = useState<string | null>(null);
     const [copiedLink, setCopiedLink] = useState(false);
 
-    const cdnBaseUrl = (import.meta.env.VITE_CDN_URL ?? "/cdn").replace(/\/$/, "");
-    const shareUrl = diagramUuid ? `${window.location.origin}/studio/mcd/${diagramUuid}` : "";
+    const basePath = (import.meta.env.BASE_URL ?? "/").replace(/\/$/, "");
+    const shareUrl = diagramUuid ? `${window.location.origin}${basePath}/mcd/${diagramUuid}` : "";
 
     useEffect(() => {
         if (!isOpen || !diagramUuid) return;
@@ -108,11 +109,16 @@ export function ShareDiagramModal({
                     added,
                 ]);
                 setEmail("");
+                studioToast.success("Collaborateur invité", `${added.email} a maintenant accès au diagramme.`);
             } else {
-                setError(res.message || "Impossible d'inviter cet utilisateur.");
+                const msg = res.message || "Impossible d'inviter cet utilisateur.";
+                setError(msg);
+                studioToast.error("Invitation échouée", msg);
             }
         } catch (err) {
-            setError(err instanceof Error ? err.message : "Utilisateur introuvable.");
+            const msg = err instanceof Error ? err.message : "Utilisateur introuvable.";
+            setError(msg);
+            studioToast.error("Invitation échouée", msg);
         } finally {
             setSubmitting(false);
         }
@@ -128,19 +134,29 @@ export function ShareDiagramModal({
             });
             if (res.success) {
                 setCollaborators((prev) => prev.filter((c) => String(c.id) !== String(userId)));
+                studioToast.info("Accès retiré", "Le collaborateur a été retiré du diagramme.");
             } else {
-                setError(res.message || "Impossible de retirer ce collaborateur.");
+                const msg = res.message || "Impossible de retirer ce collaborateur.";
+                setError(msg);
+                studioToast.error("Action impossible", msg);
             }
         } catch (err) {
-            setError(err instanceof Error ? err.message : "Erreur lors de la suppression.");
+            const msg = err instanceof Error ? err.message : "Erreur lors de la suppression.";
+            setError(msg);
+            studioToast.error("Action impossible", msg);
         }
     };
 
     const handleCopyLink = async () => {
         if (!shareUrl) return;
-        await navigator.clipboard.writeText(shareUrl);
-        setCopiedLink(true);
-        setTimeout(() => setCopiedLink(false), 2000);
+        try {
+            await navigator.clipboard.writeText(shareUrl);
+            setCopiedLink(true);
+            studioToast.success("Lien copié", "Le lien de partage a été copié dans le presse-papiers.");
+            setTimeout(() => setCopiedLink(false), 2000);
+        } catch {
+            studioToast.error("Copie impossible", "L'accès au presse-papiers a été refusé par le navigateur.");
+        }
     };
 
     return (
@@ -166,7 +182,6 @@ export function ShareDiagramModal({
                         </div>
                     ) : (
                         <>
-                            {/* Formulaire d'invitation (propriétaire uniquement) */}
                             {isOwner && (
                                 <div style={boxStyle}>
                                     <div style={{ fontSize: 13.5, fontWeight: 600, marginBottom: 4 }}>

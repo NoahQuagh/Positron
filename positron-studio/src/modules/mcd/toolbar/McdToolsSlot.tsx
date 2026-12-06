@@ -1,5 +1,5 @@
 import { useState, type CSSProperties } from "react";
-import type { CifKind, McdAssociation } from "../../../types/mcd";
+import type { CifKind, McdAssociation } from "@/types/mcd";
 import type {
     AssocLinkingSession,
     CanvasViewMode,
