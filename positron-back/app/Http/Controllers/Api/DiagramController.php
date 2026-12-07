@@ -47,7 +47,6 @@ class DiagramController extends Controller
                 ], 403);
             }
 
-            // Si un autre diagramme du propriétaire a déjà ce titre, on évite l'erreur SQL
             $payload['sdi_title'] = DiagramsModel::resolveUniqueTitle($ownerId, $payload['sdi_title'], $uuid);
 
             $savedDiagram = $diagramModel->updateDiagram($uuid, $ownerId, $payload);

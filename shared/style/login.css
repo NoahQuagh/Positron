@@ -4,6 +4,28 @@ body {
     overflow: hidden;
 }
 
+.titrePositronApps {
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    text-decoration: none;
+    color: #f4f4f5;
+    font-weight: 600;
+    font-size: 15px;
+    line-height: 1;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+    user-select: none;
+
+    span {
+        color: #71717a;
+        font-weight: 500;
+    }
+}
+
 .auth-page {
     position: relative;
     z-index: 1;

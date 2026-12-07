@@ -11,7 +11,7 @@ import {
     studioToast,
     type ToastPosition,
 } from "./ToastManager";
-import "@shared/style/studio/ui/toast-notification.css";
+import "@shared/style/studio/toast-notification.css";
 
 interface ToastCardProps {
     toast: ToastItem;

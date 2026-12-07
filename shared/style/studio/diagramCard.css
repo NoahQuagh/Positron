@@ -1,0 +1,54 @@
+.digramCard {
+    position: relative;
+
+    .TypeD,
+    .moreBtn {
+        position: absolute;
+        right: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: opacity 0.2s ease, transform 0.2s ease, visibility 0.2s ease;
+    }
+
+    .TypeD {
+        opacity: 1;
+        visibility: visible;
+        transform: translateY(0);
+        pointer-events: none;
+    }
+
+    .moreBtn {
+        opacity: 0;
+        visibility: hidden;
+        transform: translateY(4px);
+        pointer-events: none;
+        border: 1px solid #27272a;
+        padding: 5px;
+        border-radius: 6px;
+        &:hover{
+            border-color: #414145;
+        }
+    }
+
+    &:hover,
+    &:focus-within {
+        .TypeD {
+            opacity: 0;
+            visibility: hidden;
+            transform: translateY(-4px);
+        }
+
+        .moreBtn {
+            opacity: 1;
+            visibility: visible;
+            transform: translateY(0);
+            pointer-events: auto;
+        }
+    }
+    border: 1px solid #27272a;
+    transition: border-color 0.2s ease;
+    &:hover{
+        border-color: #414145;
+    }
+}

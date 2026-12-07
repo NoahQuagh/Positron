@@ -223,8 +223,8 @@ const handleOidcLogin = () => {
                 </div>
               </div>
               <div class="auth-side-copy">
-                <h2>Positron</h2>
-                <p class="signature">Organisez, collaborez, livrez : ensemble.</p>
+                <h2 class="titrePositronApps">Positron<span>Apps</span></h2>
+                <p class="signature">Slogan</p>
               </div>
             </div>
           </div>

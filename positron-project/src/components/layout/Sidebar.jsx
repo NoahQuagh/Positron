@@ -18,7 +18,7 @@ import {AppLogo} from "@/components/ui/AppLogo.jsx";
 
 const DEFAULT_USER = { id: 0, name: 'Invité Utilisateur', email: 'guest@together.com', avatarUrl: '' };
 
-export function Sidebar({ title = "Together", sections = [], user: userProp }) {
+export function Sidebar({ title = "Positron Project", sections = [], user: userProp }) {
     const currentUser = userProp || DEFAULT_USER;
 
     return (

@@ -15,6 +15,7 @@ interface RecentDiagram {
         id: number;
         name: string | null;
         code: string | null;
+        icon: string | null;
     };
     is_public?: boolean;
     is_owner?: boolean;
@@ -121,12 +122,13 @@ export function StudioHomePage() {
                                     <button
                                         key={item.uuid}
                                         type="button"
+                                        className={"digramCard"}
                                         onClick={() => navigate(`/mcd/${item.uuid}`)}
                                         style={recentRowStyle}
                                     >
                                         <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
                                             <div style={miniIconBoxStyle}>
-                                                <i className="ti ti-database" style={{ fontSize: 16, color: "#60a5fa" }} />
+                                                <i className={item.type.icon} style={{ fontSize: 16, color: "#60a5fa" }} />
                                             </div>
                                             <div style={{ minWidth: 0, textAlign: "left" }}>
                                                 <div
@@ -144,9 +146,12 @@ export function StudioHomePage() {
                                             </div>
                                         </div>
 
-                                        <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
-                                            <span style={typeBadgeStyle}>{item.type?.code || "MCD"}</span>
+                                        <div className={"TypeD"} style={{alignItems: "center", gap: 8, flexShrink: 0 }}>
+                                            <span style={typeBadgeStyle}>{item.type?.code || ""}</span>
                                             <i className="ti ti-chevron-right" style={{ fontSize: 16, color: "#71717a" }} />
+                                        </div>
+                                        <div className={"moreBtn"} style={{alignItems: "center", gap: 8, flexShrink: 0 }}>
+                                            <i className="ti ti-dots" style={{ fontSize: 16, color: "#71717a" }} />
                                         </div>
                                     </button>
                                 ))}
@@ -260,7 +265,6 @@ const recentRowStyle: CSSProperties = {
     gap: 12,
     padding: "12px 14px",
     borderRadius: 12,
-    border: "1px solid #27272a",
     background: "#18181b",
     color: "#fafafa",
     cursor: "pointer",

@@ -41,6 +41,14 @@ const SERVICES = [
     cmd: 'php',
     args: ['artisan', 'reverb:start', `--port=${REVERB_PORT}`],
   },
+  {
+    name: 'back',
+    dir: 'positron-back',
+    port: 8000,
+    color: '\x1b[38m',
+    cmd: 'php',
+    args: ['artisan', 'serve'],
+  },
 ];
 
 function isPortListening(port, host = 'localhost') {

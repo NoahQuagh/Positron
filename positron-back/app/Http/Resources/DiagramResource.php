@@ -25,6 +25,7 @@ class DiagramResource extends JsonResource
                 'id'   => (int) $this->sdi_diagram_type_id,
                 'name' => $this->type_name ? trim($this->type_name) : null,
                 'code' => $this->type_code ? trim($this->type_code) : null,
+                'icon' => $this->type_icon ? trim($this->type_icon) : null,
             ],
             'diagram'     => $this->when(
                 array_key_exists('sdi_diagram', $this->resource->getAttributes()),

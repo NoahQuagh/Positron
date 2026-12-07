@@ -42,7 +42,8 @@ class DiagramsModel extends Model
             ->select(
                 'STU_DIAGRAMS.*',
                 'std.std_label as type_code',
-                'std.std_label_long as type_name'
+                'std.std_label_long as type_name',
+                'std.std_icon as type_icon',
             )
             ->first();
     }
@@ -101,6 +102,7 @@ class DiagramsModel extends Model
                 'STU_DIAGRAMS.updated_at',
                 'std.std_label as type_code',
                 'std.std_label_long as type_name',
+                'std.std_icon as type_icon',
             ])
             ->map(function (self $diagram) use ($userId) {
                 $diagram->is_owner = $diagram->isOwner($userId);

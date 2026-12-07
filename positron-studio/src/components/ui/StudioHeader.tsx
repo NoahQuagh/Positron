@@ -55,13 +55,6 @@ export function StudioHeader({
 
     return (
         <header style={topBarStyle}>
-            <style>{`
-                @keyframes studio-spin {
-                    from { transform: rotate(0deg); }
-                    to { transform: rotate(360deg); }
-                }
-            `}</style>
-
             <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
                 <a href="/project/" style={backHubBtnStyle} title="Retour à Positron Project">
                     <i className="ti ti-layout-grid" style={{ fontSize: 16 }} />
@@ -93,7 +86,6 @@ export function StudioHeader({
                                 <span style={diagramTitleTextStyle}>{diagramTitle}</span>
                             </div>
 
-                            {/* Indicateur d'état d'enregistrement */}
                             {isSaving ? (
                                 <span style={statusPillStyle("#a1a1aa")} title="Enregistrement en cours...">
                                     <i
@@ -176,6 +168,9 @@ const topBarStyle: CSSProperties = {
     borderBottom: "1px solid #27272a",
     background: "#121215",
     color: "#f4f4f5",
+    fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+    WebkitFontSmoothing: "antialiased",
+    MozOsxFontSmoothing: "grayscale",
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",

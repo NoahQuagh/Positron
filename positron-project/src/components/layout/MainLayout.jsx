@@ -164,7 +164,7 @@ export function MainLayout() {
 
                 <AnimatedSidebarInset className="flex flex-col flex-1 min-w-0">
                     <Header
-                        title="Together"
+                        title="Positron Project"
                         titleLink="/dashboard"
                         searchPlaceholder="Rechercher..."
                         searchItems={searchItems}

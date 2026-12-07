@@ -44,6 +44,7 @@ export function ShareDiagramModal({
 
     const basePath = (import.meta.env.BASE_URL ?? "/").replace(/\/$/, "");
     const shareUrl = diagramUuid ? `${window.location.origin}${basePath}/mcd/${diagramUuid}` : "";
+    const cdnBaseUrl = (import.meta.env.VITE_CDN_URL ?? "/cdn").replace(/\/$/, "");
 
     useEffect(() => {
         if (!isOpen || !diagramUuid) return;
