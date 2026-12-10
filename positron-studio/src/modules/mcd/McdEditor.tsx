@@ -161,7 +161,9 @@ export function McdEditor({ diagramUuid = null, onDiagramMetaChange }: McdEditor
             linking.setAssocSession(null);
             if (view) setCanvasView(view);
             if (clearUrl) {
-                lastLoadedUuidRef.current = null;
+                // NB : on ne remet PAS lastLoadedUuidRef à null ici. Tant que l'URL (prop diagramUuid)
+                // n'a pas encore basculé sur /mcd, l'effet de chargement doit considérer l'ancien uuid
+                // comme "déjà traité" ; il sera réinitialisé quand diagramUuid deviendra null.
                 navigate("/mcd", { replace: true });
             }
         },

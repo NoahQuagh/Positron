@@ -1,4 +1,3 @@
-
 export type WinDesignDataType = 'VARCHAR' | 'INT' | 'DECIMAL' | 'DATE' | 'BOOLEAN';
 
 export interface McdAttribute {
@@ -25,12 +24,48 @@ export interface McdRelation {
     links: [McdRelationLink, McdRelationLink];
 }
 
+/**
+ * Héritage WinDesign (WDMCDINHERITANCE).
+ * - parent   : nom de l'entité surtype (ISSURTYPE=1)
+ * - children : noms des entités sous-types
+ * - operator : code WinDesign (P:OPERATOR). Valeur 1 observée dans les fichiers WinDesign.
+ */
+export interface McdInheritanceSchema {
+    name: string;
+    parent: string;
+    children: string[];
+    operator?: number;
+    typeTransfo?: number;
+}
+
+/**
+ * Correspondance P:OPERATOR (WinDesign) <-> contrainte d'héritage de l'éditeur.
+ * ⚠ Seule la valeur 1 a été observée dans les fichiers fournis : les autres codes sont
+ * une hypothèse. Il suffit de corriger ce tableau si WinDesign affiche autre chose.
+ */
+export type WdInheritanceConstraint = 'XT' | 'X' | 'T' | 'NONE';
+
+export const WD_OPERATOR_TO_CONSTRAINT: Record<number, WdInheritanceConstraint> = {
+    0: 'NONE',
+    1: 'X',
+    2: 'T',
+    3: 'XT',
+};
+
+export const WD_CONSTRAINT_TO_OPERATOR: Record<WdInheritanceConstraint, number> = {
+    NONE: 0,
+    X: 1,
+    T: 2,
+    XT: 3,
+};
+
 export interface McdSchema {
     modelName: string;
     diagramName: string;
     author?: string;
     entities: McdEntity[];
     relations: McdRelation[];
+    inheritances?: McdInheritanceSchema[];
 }
 
 
@@ -145,6 +180,98 @@ export function generateWinDesignXml(schema: McdSchema): string {
             links,
         };
     });
+
+    // --- Héritages ---
+    let patHerCounter = 1;
+    let herCounter = 1;
+    const inheritancesData = (schema.inheritances ?? [])
+        .filter((inh) => inh.parent && inh.children.length > 0)
+        .map((inh) => {
+            const inhId = nextId();
+            const cleanName = sanitizeAscii(inh.name || `Her_${herCounter}`);
+            herCounter++;
+
+            const resolve = (entityName: string) => {
+                const ent = entityMap.get(entityName);
+                if (!ent) {
+                    throw new Error(`Entite introuvable pour l'heritage "${inh.name}" : "${entityName}"`);
+                }
+                return ent;
+            };
+
+            const members = [
+                { ent: resolve(inh.parent), isParent: true },
+                ...inh.children.map((c) => ({ ent: resolve(c), isParent: false })),
+            ];
+
+            const links = members.map((m) => ({
+                linkName: `PatHer_${patHerCounter++}`,
+                linkId: nextId(),
+                isParent: m.isParent,
+                entityName: m.ent.cleanName,
+                entityId: m.ent.id,
+            }));
+
+            return {
+                id: inhId,
+                cleanName,
+                operator: inh.operator ?? 1,
+                typeTransfo: inh.typeTransfo ?? 0,
+                links,
+            };
+        });
+
+    const inheritancesXml = inheritancesData
+        .map((inh) => {
+            const linksXml = inh.links
+                .map(
+                    (l) => `          <O:WDMCDINHERITANCELINK NAME="${l.linkName}" ID="${l.linkId}">
+            <P:ANNOTATION/>
+            <P:NOTE/>
+            <P:VISIBILITY>0</P:VISIBILITY>
+            <P:MODIFIABLE>0</P:MODIFIABLE>
+            <P:CONSTRAINT/>
+            <P:DESCRIPTION/>
+            <P:FLECHE_1>0</P:FLECHE_1>
+            <P:FLECHE_2>${l.isParent ? 1 : 0}</P:FLECHE_2>
+            <P:ISSURTYPE>${l.isParent ? 1 : 0}</P:ISSURTYPE>
+            <O:WDMCDINHERITANCE NAME="${inh.cleanName}" REF="${inh.id}"/>
+            <O:WDMCDENTITY NAME="${l.entityName}" REF="${l.entityId}"/>
+          </O:WDMCDINHERITANCELINK>`
+                )
+                .join('\n');
+
+            return `      <O:WDMCDINHERITANCE NAME="${inh.cleanName}" ID="${inh.id}">
+        <P:ANNOTATION/>
+        <P:NOTE/>
+        <P:VISIBILITY>0</P:VISIBILITY>
+        <P:MODIFIABLE>0</P:MODIFIABLE>
+        <P:CONSTRAINT/>
+        <P:ALIAS/>
+        <P:DESCRIPTION/>
+        <P:AUTHOR>${author}</P:AUTHOR>
+        <P:AUTHORMODIF>${author}</P:AUTHORMODIF>
+        <P:GROUP/>
+        <P:CREATEDON>${dateStr}</P:CREATEDON>
+        <P:MODIFIEDON>${dateStr}</P:MODIFIEDON>
+        <P:DOMAIN/>
+        <P:FREECHAR1/>
+        <P:FREECHAR2/>
+        <P:FREECHAR3/>
+        <P:VALIDATEDON/>
+        <P:VALIDATIONAUTHOR/>
+        <P:ISCURRENT>0</P:ISCURRENT>
+        <P:ISFUTURE>0</P:ISFUTURE>
+        <P:ISCHECKED>0</P:ISCHECKED>
+        <P:OPERATOR>${inh.operator}</P:OPERATOR>
+        <P:TYPETRANSFO>${inh.typeTransfo}</P:TYPETRANSFO>
+        <P:ISGENERATESQLVIEW>0</P:ISGENERATESQLVIEW>
+        <L:WDMCDINHERITANCELINKS>
+${linksXml}
+        </L:WDMCDINHERITANCELINKS>
+      </O:WDMCDINHERITANCE>`;
+        })
+        .join('\n\n');
 
     const entitiesXml = Array.from(entityMap.values())
         .map((ent) => {
@@ -327,6 +454,13 @@ ${linksXml}
         }
     }
 
+    for (const inh of inheritancesData) {
+        diagramRefs.push(`          <O:WDMCDINHERITANCE NAME="${inh.cleanName}" REF="${inh.id}"/>`);
+        for (const l of inh.links) {
+            diagramRefs.push(`          <O:WDMCDINHERITANCELINK NAME="${l.linkName}" REF="${l.linkId}"/>`);
+        }
+    }
+
     const entityCoords = new Map<string, { left: number; top: number; right: number; bottom: number; cx: number; cy: number }>();
     const viewersXml: string[] = [];
 
@@ -395,6 +529,34 @@ ${linksXml}
         });
     }
 
+    for (const inh of inheritancesData) {
+        const parentLink = inh.links.find((l) => l.isParent)!;
+        const childLinks = inh.links.filter((l) => !l.isParent);
+        const parentC = entityCoords.get(parentLink.entityId)!;
+        const childCs = childLinks.map((l) => entityCoords.get(l.entityId)!);
+
+        // Rond d'héritage : à mi-chemin entre le surtype et le centre des sous-types
+        const avgChildX = childCs.reduce((s, c) => s + c.cx, 0) / childCs.length;
+        const avgChildY = childCs.reduce((s, c) => s + c.cy, 0) / childCs.length;
+        const boxCx = Math.round((parentC.cx + avgChildX) / 2);
+        const boxCy = Math.round((parentC.cy + avgChildY) / 2);
+        const boxLeft = boxCx - 24;
+        const boxRight = boxCx + 23;
+        const boxTop = boxCy - 13;
+        const boxBottom = boxCy + 13;
+
+        viewersXml.push(buildInheritanceViewerXml(inh.cleanName, inh.id, nextViewId(inh.id), boxLeft, boxTop, boxRight, boxBottom));
+
+        inh.links.forEach((l) => {
+            const target = entityCoords.get(l.entityId)!;
+            // l'entité est au-dessus de l'ellipse -> on accroche son bord bas, sinon son bord haut
+            const endY = target.cy < boxCy ? target.bottom : target.top;
+            viewersXml.push(
+                buildInheritanceLinkViewerXml(l.linkName, l.linkId, nextViewId(l.linkId), l.isParent, boxCx, boxCy, target.cx, endY)
+            );
+        });
+    }
+
     return `<?xml version="1.0" encoding="ISO-8859-1"?>
 
 <WDMODEL xmlns:M="HTTP://WWW.WIN-DESIGN.COM/XML/MODEL" xmlns:D="HTTP://WWW.WIN-DESIGN.COM/XML/DIAGRAM" xmlns:S="HTTP://WWW.WIN-DESIGN.COM/XML/STEREOTYPE" xmlns:O="HTTP://WWW.WIN-DESIGN.COM/XML/OBJET" xmlns:P="HTTP://WWW.WIN-DESIGN.COM/XML/PROPRIETE" xmlns:L="HTTP://WWW.WIN-DESIGN.COM/XML/LISTE" xmlns:X="HTTP://WWW.WIN-DESIGN.COM/XML/EXTENSION">
@@ -431,7 +593,7 @@ ${linksXml}
     <L:WDOBJECTS>
 ${entitiesXml}
 
-${relationsXml}
+${relationsXml}${inheritancesXml ? '\n\n' + inheritancesXml : ''}
     </L:WDOBJECTS>
 
     <L:WDDIAGRAMS>
@@ -639,6 +801,79 @@ function buildLinkViewerXml(
           </O:WDVWMGALINK>`;
 }
 
+function buildInheritanceViewerXml(name: string, refId: string, viewId: string, left: number, top: number, right: number, bottom: number): string {
+    return `          <O:WDVWMCDINHERITANCEENT ID="${viewId}">
+            <O:WDMCDINHERITANCE NAME="${name}" REF="${refId}"/>
+            <P:TOP>${top}</P:TOP>
+            <P:BOTTOM>${bottom}</P:BOTTOM>
+            <P:LEFT>${left}</P:LEFT>
+            <P:RIGHT>${right}</P:RIGHT>
+            <O:WDOPTGRAPH NAME="">
+              <L:WDOPTGRAPHFILTRES/>
+              <L:WDOPTGRAPHSTYLES>
+                <P:STYLE_BACK_STYLE FROM="1">0</P:STYLE_BACK_STYLE>
+                <P:STYLE_BACK_MOTIF FROM="1">2</P:STYLE_BACK_MOTIF>
+                <P:STYLE_BACK_TRANSPARENT FROM="1">0</P:STYLE_BACK_TRANSPARENT>
+                <P:STYLE_BACK_GRADIENT FROM="1">0</P:STYLE_BACK_GRADIENT>
+                <P:STYLE_BACK_COLOR FROM="1">#FFFFCC</P:STYLE_BACK_COLOR>
+                <P:STYLE_BACK_COLOR2 FROM="1">#FFFFFF</P:STYLE_BACK_COLOR2>
+                <P:STYLE_BORDER_STYLE FROM="1">0</P:STYLE_BORDER_STYLE>
+                <P:STYLE_BORDER_WIDTH FROM="1">1</P:STYLE_BORDER_WIDTH>
+                <P:STYLE_BORDER_COLOR FROM="1">#C0C0C0</P:STYLE_BORDER_COLOR>
+                <P:STYLE_SHADOW FROM="1">1</P:STYLE_SHADOW>
+${COMMON_BOX_STYLES.replace('<P:STYLE_STD_FONT_WEIGHT FROM="1">400', '<P:STYLE_STD_FONT_WEIGHT FROM="1">700')}
+              </L:WDOPTGRAPHSTYLES>
+            </O:WDOPTGRAPH>
+          </O:WDVWMCDINHERITANCEENT>`;
+}
+
+function buildInheritanceLinkViewerXml(
+    linkName: string,
+    linkRefId: string,
+    viewId: string,
+    isParent: boolean,
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number
+): string {
+    return `          <O:WDVWMGALINK ID="${viewId}">
+            <O:WDMCDINHERITANCELINK NAME="${linkName}" REF="${linkRefId}"/>
+            <O:WDMCDINHERITANCELINK NAME="${linkName}" REF="${linkRefId}"/>
+            <P:TOP>${Math.min(y1, y2)}</P:TOP>
+            <P:BOTTOM>${Math.max(y1, y2) + 1}</P:BOTTOM>
+            <P:LEFT>${Math.min(x1, x2)}</P:LEFT>
+            <P:RIGHT>${Math.max(x1, x2)}</P:RIGHT>
+            <O:WDOPTGRAPH NAME="${isParent ? 'Surtype' : ''}">
+              <L:WDOPTGRAPHFILTRES/>
+              <L:WDOPTGRAPHSTYLES>
+                <P:STYLE_BORDER_STYLE FROM="1">0</P:STYLE_BORDER_STYLE>
+                <P:STYLE_BORDER_WIDTH FROM="1">1</P:STYLE_BORDER_WIDTH>
+                <P:STYLE_BORDER_COLOR FROM="1">#000000</P:STYLE_BORDER_COLOR>
+                <P:STYLE_LIBELLE_FONT_NAME FROM="1">Arial</P:STYLE_LIBELLE_FONT_NAME>
+                <P:STYLE_LIBELLE_FONT_WEIGHT FROM="1">400</P:STYLE_LIBELLE_FONT_WEIGHT>
+                <P:STYLE_LIBELLE_FONT_SIZE FROM="1">8</P:STYLE_LIBELLE_FONT_SIZE>
+                <P:STYLE_LIBELLE_FONT_COLOR FROM="1">#000000</P:STYLE_LIBELLE_FONT_COLOR>
+                <P:STYLE_LIBELLE_FONT_ITALIC FROM="1">0</P:STYLE_LIBELLE_FONT_ITALIC>
+                <P:STYLE_LIBELLE_FONT_BARRE FROM="1">0</P:STYLE_LIBELLE_FONT_BARRE>
+                <P:STYLE_LIBELLE_FONT_SOULIGNE FROM="1">0</P:STYLE_LIBELLE_FONT_SOULIGNE>
+                <P:STYLE_LIBELLE_FONT_CHARSET FROM="1">0</P:STYLE_LIBELLE_FONT_CHARSET>
+                <P:STYLE_LIBELLE_NB_LINES FROM="1">1</P:STYLE_LIBELLE_NB_LINES>
+              </L:WDOPTGRAPHSTYLES>
+            </O:WDOPTGRAPH>
+            <L:WDPOINTS NB="2">
+              <O:WDPOINT>
+                <P:X>${x1}</P:X>
+                <P:Y>${y1}</P:Y>
+              </O:WDPOINT>
+              <O:WDPOINT>
+                <P:X>${x2}</P:X>
+                <P:Y>${y2}</P:Y>
+              </O:WDPOINT>
+            </L:WDPOINTS>
+          </O:WDVWMGALINK>`;
+}
+
 const REVERSE_TYPE_MAP: Record<string, WinDesignDataType> = {
     '0': 'VARCHAR',
     '1': 'BOOLEAN',
@@ -735,10 +970,52 @@ export function parseWinDesignXml(xmlContent: string): McdSchema {
         }
     }
 
+    // --- Héritages (WDMCDINHERITANCE) ---
+    const inheritances: McdInheritanceSchema[] = [];
+
+    for (const inhEl of getByTag(doc, 'WDMCDINHERITANCE')) {
+        // on ignore les simples références (REF sans ID) présentes dans les pattes et le diagramme
+        if (!inhEl.getAttribute('ID')) continue;
+
+        const name = inhEl.getAttribute('NAME') || `Her_${inheritances.length + 1}`;
+        const operator = parseInt(getFirstText(inhEl, 'OPERATOR'), 10);
+        const typeTransfo = parseInt(getFirstText(inhEl, 'TYPETRANSFO'), 10);
+
+        const linkEls = getByTag(inhEl, 'WDMCDINHERITANCELINK').filter((l) => l.hasAttribute('ID'));
+
+        let parent = '';
+        const children: string[] = [];
+
+        linkEls.forEach((linkEl, idx) => {
+            const entRef = getByTag(linkEl, 'WDMCDENTITY')[0];
+            const ref = entRef?.getAttribute('REF') || '';
+            const entityName = entRef?.getAttribute('NAME') || entityIdToName.get(ref) || '';
+            if (!entityName) return;
+
+            const explicitParent = getFirstText(linkEl, 'ISSURTYPE') === '1';
+            if (explicitParent || (idx === 0 && !linkEls.some((l) => getFirstText(l, 'ISSURTYPE') === '1'))) {
+                parent = entityName;
+            } else {
+                children.push(entityName);
+            }
+        });
+
+        if (parent && children.length > 0) {
+            inheritances.push({
+                name,
+                parent,
+                children,
+                operator: isNaN(operator) ? undefined : operator,
+                typeTransfo: isNaN(typeTransfo) ? undefined : typeTransfo,
+            });
+        }
+    }
+
     return {
         modelName,
         diagramName,
         entities,
         relations,
+        inheritances,
     };
 }
