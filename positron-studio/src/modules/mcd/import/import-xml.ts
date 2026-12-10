@@ -4,9 +4,10 @@ import type {
     McdAssociation,
     McdLink,
     McdAttribute,
+    McdInheritance,
     Cardinality,
 } from "@/types/mcd.ts";
-import { parseWinDesignXml, type McdSchema, type WinDesignDataType } from "../generator/xmlGenerator.ts";
+import { parseWinDesignXml, WD_OPERATOR_TO_CONSTRAINT, type McdSchema, type WinDesignDataType } from "../generator/xmlGenerator.ts";
 import { studioToast } from "@/components/ui/ToastManager";
 
 const uid = () => Math.random().toString(36).slice(2, 9);
@@ -104,10 +105,32 @@ function convertMcdSchemaToDiagram(schema: McdSchema): McdDiagram {
         };
     });
 
+    const inheritances: McdInheritance[] = [];
+    for (const inh of schema.inheritances ?? []) {
+        const parent = nameToEntity.get(inh.parent);
+        const children = inh.children
+            .map((name) => nameToEntity.get(name))
+            .filter((e): e is McdEntity => Boolean(e));
+        if (!parent || children.length === 0) continue;
+
+        const avgX = children.reduce((sum, c) => sum + c.x, 0) / children.length;
+        const avgY = children.reduce((sum, c) => sum + c.y, 0) / children.length;
+
+        inheritances.push({
+            id: `inh_${uid()}`,
+            parentId: parent.id,
+            childIds: children.map((c) => c.id),
+            constraint: WD_OPERATOR_TO_CONSTRAINT[inh.operator ?? 1] ?? "NONE",
+            strategy: "JOINED",
+            x: Math.round((parent.x + avgX) / 2 + 60),
+            y: Math.round((parent.y + avgY) / 2 + 60),
+        });
+    }
+
     return {
         entities,
         associations,
-        inheritances: [],
+        inheritances,
         cifs: [],
         comments: [],
         mldCartouche: {

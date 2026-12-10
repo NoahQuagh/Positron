@@ -98,7 +98,6 @@ export function useMcdPersistence({
     const saveDiagramRef = useRef(saveDiagram);
     saveDiagramRef.current = saveDiagram;
 
-    // Auto-save toutes les 1 minute sans réinitialiser le timer à chaque frappe
     useEffect(() => {
         if (!diagramUuid || !hasUnsavedChanges) return;
 
