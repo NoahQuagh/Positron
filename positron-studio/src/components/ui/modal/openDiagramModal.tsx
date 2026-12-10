@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties } from "react";
-import { apiFetch } from "../../../api/client";
+import { apiFetch } from "@/api/client";
 import { studioToast } from "../ToastManager";
 
 export interface SavedDiagramSummary {
@@ -13,6 +13,7 @@ export interface SavedDiagramSummary {
         id: number;
         name: string | null;
         code: string | null;
+        icon?: string | null;
     };
     is_public: boolean;
     version: number;
@@ -25,6 +26,7 @@ interface OpenDiagramModalProps {
     currentUuid: string | null;
     onClose: () => void;
     onSelectDiagram: (uuid: string) => Promise<void> | void;
+    onDiagramDeleted?: (uuid: string) => void;
 }
 
 export function OpenDiagramModal({
@@ -32,6 +34,7 @@ export function OpenDiagramModal({
                                      currentUuid,
                                      onClose,
                                      onSelectDiagram,
+                                     onDiagramDeleted,
                                  }: OpenDiagramModalProps) {
     const [diagrams, setDiagrams] = useState<SavedDiagramSummary[]>([]);
     const [loading, setLoading] = useState<boolean>(false);
@@ -97,6 +100,8 @@ export function OpenDiagramModal({
     const handleDelete = async (e: React.MouseEvent, uuid: string, title: string) => {
         e.stopPropagation();
         if (!window.confirm(`Supprimer définitivement le diagramme "${title}" ?`)) return;
+        setDiagrams((prev) => prev.filter((d) => d.uuid !== uuid));
+        onDiagramDeleted?.(uuid);
 
         try {
             await apiFetch(`/diagrams/${uuid}`, { method: "DELETE" });
@@ -191,7 +196,18 @@ export function OpenDiagramModal({
 
                                         <div style={cardCenterStyle}>
                                             <div style={diagramLogoCircleStyle}>
-                                                <i className="ti ti-schema" style={{ fontSize: 30, color: "#1e3a5f" }} />
+                                                <i
+                                                    className={
+                                                        item.type?.icon
+                                                            ? item.type.icon.startsWith("ti ")
+                                                                ? item.type.icon
+                                                                : `ti ${item.type.icon}`
+                                                            : item.type?.code?.toUpperCase() === "UML"
+                                                                ? "ti ti-hierarchy-2"
+                                                                : "ti ti-schema"
+                                                    }
+                                                    style={{ fontSize: 30, color: "#1e3a5f" }}
+                                                />
                                             </div>
 
                                             <div style={cardTitleStyle}>

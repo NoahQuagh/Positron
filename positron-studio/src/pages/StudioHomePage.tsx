@@ -1,10 +1,11 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { apiFetch } from "../api/client";
 import { DiagramSelectorCards } from "@/components/ui/DiagramSelectorCards";
 import { studioToast } from "../components/ui/ToastManager";
-import {StudioHeader} from "@/components/ui/StudioHeader.tsx";
+import { StudioHeader } from "@/components/ui/StudioHeader";
+import {OpenDiagramModal} from "@/components/ui/modal/openDiagramModal.tsx";
 
 interface RecentDiagram {
     id: number;
@@ -29,6 +30,28 @@ export function StudioHomePage() {
     const [diagrams, setDiagrams] = useState<RecentDiagram[]>([]);
     const [loadingDiagrams, setLoadingDiagrams] = useState(true);
     const [searchQuery, setSearchQuery] = useState("");
+    const [openMenuUuid, setOpenMenuUuid] = useState<string | null>(null);
+    const [busyUuid, setBusyUuid] = useState<string | null>(null);
+    const [editingUuid, setEditingUuid] = useState<string | null>(null);
+    const [editingTitle, setEditingTitle] = useState("");
+    const renameInputRef = useRef<HTMLInputElement | null>(null);
+    const menuContainerRef = useRef<HTMLDivElement | null>(null);
+    const [isOpenModalOpen, setIsOpenModalOpen] = useState(false);
+
+    const handleSelectFromModal = (uuid: string) => {
+        const found = diagrams.find((d) => d.uuid === uuid);
+        const code = found?.type?.code?.toUpperCase();
+        const basePath = code === "UML" ? "/uml" : "/mcd";
+        navigate(`${basePath}/${uuid}`);
+    };
+
+
+    useEffect(() => {
+        if (editingUuid && renameInputRef.current) {
+            renameInputRef.current.focus();
+            renameInputRef.current.select();
+        }
+    }, [editingUuid]);
 
     useEffect(() => {
         let active = true;
@@ -55,13 +78,158 @@ export function StudioHomePage() {
         };
     }, []);
 
+    useEffect(() => {
+        if (!openMenuUuid) return;
+
+        const handlePointerDown = (e: MouseEvent) => {
+            if (menuContainerRef.current && !menuContainerRef.current.contains(e.target as Node)) {
+                setOpenMenuUuid(null);
+            }
+        };
+
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === "Escape") setOpenMenuUuid(null);
+        };
+
+        document.addEventListener("mousedown", handlePointerDown);
+        document.addEventListener("keydown", handleKeyDown);
+        return () => {
+            document.removeEventListener("mousedown", handlePointerDown);
+            document.removeEventListener("keydown", handleKeyDown);
+        };
+    }, [openMenuUuid]);
+
+    const startRename = (item: RecentDiagram) => {
+        setOpenMenuUuid(null);
+        setEditingUuid(item.uuid);
+        setEditingTitle(item.title || "Sans titre");
+    };
+
+    const cancelRename = () => {
+        setEditingUuid(null);
+        setEditingTitle("");
+    };
+
+    const commitRename = async (item: RecentDiagram) => {
+        if (editingUuid !== item.uuid) return;
+
+        const nextTitle = editingTitle.trim();
+        setEditingUuid(null);
+
+        if (!nextTitle || nextTitle === (item.title || "Sans titre")) {
+            return;
+        }
+
+        setBusyUuid(item.uuid);
+
+        try {
+            const fullRes = await apiFetch(`/diagrams/${item.uuid}`);
+            const fullRecord = fullRes?.data;
+            if (!fullRecord?.diagram) throw new Error("Diagramme introuvable.");
+
+            const updatedDiagram = {
+                ...fullRecord.diagram,
+                mldCartouche: {
+                    ...(fullRecord.diagram.mldCartouche ?? {}),
+                    title: nextTitle,
+                },
+            };
+
+            const saveRes = await apiFetch("/diagrams", {
+                method: "POST",
+                body: JSON.stringify({
+                    diagram_uuid: item.uuid,
+                    diagram_title: nextTitle,
+                    diagram_description: item.description ?? "Vide",
+                    diagram_type: item.type?.id ?? 1,
+                    diagram: updatedDiagram,
+                    diagram_isPublic: Boolean(item.is_public),
+                }),
+            });
+
+            const savedTitle = saveRes?.data?.title ?? nextTitle;
+            setDiagrams((prev) =>
+                prev.map((d) => (d.uuid === item.uuid ? { ...d, title: savedTitle } : d))
+            );
+            studioToast.success("Diagramme renommé", `Renommé en « ${savedTitle} ».`);
+        } catch (err) {
+            studioToast.error(
+                "Renommage impossible",
+                err instanceof Error ? err.message : "Erreur lors du renommage."
+            );
+        } finally {
+            setBusyUuid(null);
+        }
+    };
+
+    const handleDuplicate = async (item: RecentDiagram) => {
+        setOpenMenuUuid(null);
+        setBusyUuid(item.uuid);
+        try {
+            const fullRes = await apiFetch(`/diagrams/${item.uuid}`);
+            const fullRecord = fullRes?.data;
+            if (!fullRecord?.diagram) throw new Error("Diagramme introuvable.");
+
+            const copyTitle = `${item.title || "Sans titre"} (copie)`;
+            const duplicatedPayload = {
+                ...fullRecord.diagram,
+                mldCartouche: {
+                    ...(fullRecord.diagram.mldCartouche ?? {}),
+                    title: copyTitle,
+                },
+            };
+
+            const createRes = await apiFetch("/diagrams", {
+                method: "POST",
+                body: JSON.stringify({
+                    diagram_title: copyTitle,
+                    diagram_description: item.description ?? "Vide",
+                    diagram_type: item.type?.id ?? 1,
+                    diagram: duplicatedPayload,
+                    diagram_isPublic: false,
+                }),
+            });
+
+            if (createRes?.data) {
+                setDiagrams((prev) => [createRes.data, ...prev]);
+                studioToast.success("Diagramme dupliqué", `« ${createRes.data.title} » a été créé.`);
+            }
+        } catch (err) {
+            studioToast.error(
+                "Duplication impossible",
+                err instanceof Error ? err.message : "Erreur lors de la duplication."
+            );
+        } finally {
+            setBusyUuid(null);
+        }
+    };
+
+    const handleDelete = async (item: RecentDiagram) => {
+        setOpenMenuUuid(null);
+        setBusyUuid(item.uuid);
+
+        try {
+            await apiFetch(`/diagrams/${item.uuid}`, { method: "DELETE" });
+            setDiagrams((prev) => prev.filter((d) => d.uuid !== item.uuid));
+            studioToast.success("Diagramme supprimé", `« ${item.title || "Sans titre"} » a été supprimé.`);
+        } catch (err) {
+            studioToast.error(
+                "Suppression impossible",
+                err instanceof Error ? err.message : "Impossible de supprimer ce diagramme."
+            );
+        } finally {
+            setBusyUuid(null);
+        }
+    };
+
+
     const filteredDiagrams = diagrams.filter((d) =>
         (d.title || "Sans titre").toLowerCase().includes(searchQuery.toLowerCase())
     );
 
     return (
         <div style={pageStyle}>
-            <StudioHeader/>
+            <StudioHeader />
 
             <main style={mainContainerStyle}>
                 <section style={{ marginBottom: 32 }}>
@@ -75,7 +243,7 @@ export function StudioHomePage() {
 
                 <div style={workspaceGridStyle}>
                     <div>
-                        <DiagramSelectorCards />
+                        <DiagramSelectorCards onOpenDiagramClick={() => setIsOpenModalOpen(true)} />
                     </div>
 
                     <aside style={recentPanelStyle}>
@@ -118,51 +286,225 @@ export function StudioHomePage() {
                             </div>
                         ) : (
                             <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                                {filteredDiagrams.map((item) => (
-                                    <button
-                                        key={item.uuid}
-                                        type="button"
-                                        className={"digramCard"}
-                                        onClick={() => navigate(`/mcd/${item.uuid}`)}
-                                        style={recentRowStyle}
-                                    >
-                                        <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
-                                            <div style={miniIconBoxStyle}>
-                                                <i className={item.type.icon} style={{ fontSize: 16, color: "#60a5fa" }} />
-                                            </div>
-                                            <div style={{ minWidth: 0, textAlign: "left" }}>
-                                                <div
-                                                    style={{
-                                                        fontSize: 14,
-                                                        fontWeight: 600,
-                                                        color: "#fafafa",
-                                                        overflow: "hidden",
-                                                        textOverflow: "ellipsis",
-                                                        whiteSpace: "nowrap",
-                                                    }}
-                                                >
-                                                    {item.title || "Sans titre"}
+                                {filteredDiagrams.map((item) => {
+                                    const isMenuOpen = openMenuUuid === item.uuid;
+                                    const isBusy = busyUuid === item.uuid;
+                                    const isEditing = editingUuid === item.uuid;
+
+                                    return (
+                                        <div
+                                            key={item.uuid}
+                                            role="button"
+                                            tabIndex={0}
+                                            className={`digramCard ${isMenuOpen ? "menu-open" : ""}`}
+                                            onClick={() => {
+                                                if (!isEditing) navigate(`/mcd/${item.uuid}`);
+                                            }}
+                                            onKeyDown={(e) => {
+                                                if (isEditing) return;
+                                                if (e.key === "Enter" || e.key === " ") {
+                                                    e.preventDefault();
+                                                    navigate(`/mcd/${item.uuid}`);
+                                                }
+                                            }}
+                                            style={{
+                                                ...recentRowStyle,
+                                                opacity: isBusy ? 0.6 : 1,
+                                                zIndex: isMenuOpen ? 30 : 1,
+                                            }}
+                                        >
+                                            <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0, flex: 1 }}>
+                                                <div style={miniIconBoxStyle}>
+                                                    <i
+                                                        className={
+                                                            item.type?.icon
+                                                                ? item.type.icon.startsWith("ti ")
+                                                                    ? item.type.icon
+                                                                    : `ti ${item.type.icon}`
+                                                                : "ti ti-schema"
+                                                        }
+                                                        style={{ fontSize: 16, color: "#60a5fa" }}
+                                                    />
+                                                </div>
+
+                                                <div style={{ minWidth: 0, flex: 1, textAlign: "left", paddingRight: 84 }}>
+                                                    {isEditing ? (
+                                                        <input
+                                                            ref={renameInputRef}
+                                                            type="text"
+                                                            value={editingTitle}
+                                                            onChange={(e) => setEditingTitle(e.target.value)}
+                                                            onClick={(e) => e.stopPropagation()}
+                                                            onBlur={() => commitRename(item)}
+                                                            onKeyDown={(e) => {
+                                                                e.stopPropagation();
+                                                                if (e.key === "Enter") {
+                                                                    e.preventDefault();
+                                                                    commitRename(item);
+                                                                } else if (e.key === "Escape") {
+                                                                    e.preventDefault();
+                                                                    cancelRename();
+                                                                }
+                                                            }}
+                                                            style={inlineRenameInputStyle}
+                                                        />
+                                                    ) : (
+                                                        <div
+                                                            style={{
+                                                                fontSize: 14,
+                                                                fontWeight: 600,
+                                                                color: "#fafafa",
+                                                                overflow: "hidden",
+                                                                textOverflow: "ellipsis",
+                                                                whiteSpace: "nowrap",
+                                                            }}
+                                                        >
+                                                            {item.title || "Sans titre"}
+                                                        </div>
+                                                    )}
                                                 </div>
                                             </div>
-                                        </div>
 
-                                        <div className={"TypeD"} style={{alignItems: "center", gap: 8, flexShrink: 0 }}>
-                                            <span style={typeBadgeStyle}>{item.type?.code || ""}</span>
-                                            <i className="ti ti-chevron-right" style={{ fontSize: 16, color: "#71717a" }} />
+                                            {!isEditing && (
+                                                <>
+                                                    <div className="TypeD" style={{ alignItems: "center", gap: 8, flexShrink: 0 }}>
+                                                        <span style={typeBadgeStyle}>{item.type?.code || ""}</span>
+                                                        <i className="ti ti-chevron-right" style={{ fontSize: 16, color: "#71717a" }} />
+                                                    </div>
+
+                                                    <div
+                                                        ref={isMenuOpen ? menuContainerRef : null}
+                                                        className="moreBtn"
+                                                        onClick={(e) => e.stopPropagation()}
+                                                        onKeyDown={(e) => e.stopPropagation()}
+                                                        style={{ alignItems: "center", flexShrink: 0 }}
+                                                    >
+                                                        <button
+                                                            type="button"
+                                                            aria-label="Actions du diagramme"
+                                                            aria-expanded={isMenuOpen}
+                                                            onClick={() =>
+                                                                setOpenMenuUuid((prev) =>
+                                                                    prev === item.uuid ? null : item.uuid
+                                                                )
+                                                            }
+                                                            style={moreIconBtnStyle}
+                                                        >
+                                                            <i className="ti ti-dots" style={{ fontSize: 16, color: "#d4d4d8" }} />
+                                                        </button>
+
+                                                        {isMenuOpen && (
+                                                            <div role="menu" style={dropdownMenuStyle}>
+                                                                <button
+                                                                    type="button"
+                                                                    role="menuitem"
+                                                                    style={dropdownItemStyle}
+                                                                    className="dropdownItem"
+                                                                    onClick={() => startRename(item)}
+                                                                >
+                                                                    <i className="ti ti-pencil" style={{ fontSize: 15, color: "#a1a1aa" }} />
+                                                                    <span>Renommer</span>
+                                                                </button>
+
+                                                                <button
+                                                                    type="button"
+                                                                    role="menuitem"
+                                                                    className="dropdownItem"
+                                                                    style={dropdownItemStyle}
+                                                                    onClick={() => handleDuplicate(item)}
+                                                                >
+                                                                    <i className="ti ti-copy" style={{ fontSize: 15, color: "#a1a1aa" }} />
+                                                                    <span>Dupliquer</span>
+                                                                </button>
+
+                                                                {item.is_owner !== false && (
+                                                                    <>
+                                                                        <div style={dropdownDividerStyle} />
+                                                                        <button
+                                                                            type="button"
+                                                                            role="menuitem"
+                                                                            className="dropdownItem"
+                                                                            style={{ ...dropdownItemStyle, color: "#f87171" }}
+                                                                            onClick={() => handleDelete(item)}
+                                                                        >
+                                                                            <i className="ti ti-trash" style={{ fontSize: 15 }} />
+                                                                            <span>Supprimer</span>
+                                                                        </button>
+                                                                    </>
+                                                                )}
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                </>
+                                            )}
                                         </div>
-                                        <div className={"moreBtn"} style={{alignItems: "center", gap: 8, flexShrink: 0 }}>
-                                            <i className="ti ti-dots" style={{ fontSize: 16, color: "#71717a" }} />
-                                        </div>
-                                    </button>
-                                ))}
+                                    );
+                                })}
                             </div>
                         )}
                     </aside>
                 </div>
             </main>
+            <OpenDiagramModal
+                isOpen={isOpenModalOpen}
+                currentUuid={null}
+                onClose={() => setIsOpenModalOpen(false)}
+                onSelectDiagram={handleSelectFromModal}
+                onDiagramDeleted={(deletedUuid) =>
+                    setDiagrams((prev) => prev.filter((d) => d.uuid !== deletedUuid))
+                }
+            />
         </div>
     );
 }
+
+const moreIconBtnStyle: CSSProperties = {
+    width: 30,
+    height: 30,
+    borderRadius: 7,
+    border: "1px solid #27272a",
+    background: "#202024",
+    display: "grid",
+    placeItems: "center",
+    cursor: "pointer",
+};
+
+const dropdownMenuStyle: CSSProperties = {
+    position: "absolute",
+    top: "calc(100% + 6px)",
+    right: 0,
+    minWidth: 168,
+    padding: 5,
+    borderRadius: 10,
+    background: "#18181b",
+    border: "1px solid #27272a",
+    boxShadow: "0 12px 28px rgba(0, 0, 0, 0.55)",
+    display: "flex",
+    flexDirection: "column",
+    gap: 2,
+    zIndex: 50,
+};
+
+const dropdownItemStyle: CSSProperties = {
+    display: "flex",
+    alignItems: "center",
+    gap: 9,
+    width: "100%",
+    padding: "8px 10px",
+    borderRadius: 7,
+    border: "none",
+    color: "#e4e4e7",
+    fontSize: 13,
+    fontWeight: 500,
+    textAlign: "left",
+    cursor: "pointer",
+};
+
+const dropdownDividerStyle: CSSProperties = {
+    height: 1,
+    background: "#27272a",
+    margin: "4px 6px",
+};
 
 const pageStyle: CSSProperties = {
     minHeight: "100vh",
@@ -289,4 +631,17 @@ const typeBadgeStyle: CSSProperties = {
     borderRadius: 6,
     background: "#27272a",
     color: "#a1a1aa",
+};
+
+const inlineRenameInputStyle: CSSProperties = {
+    width: "100%",
+    fontSize: 14,
+    fontWeight: 600,
+    color: "#fafafa",
+    background: "#09090b",
+    border: "1px solid #3b82f6",
+    borderRadius: 6,
+    padding: "3px 8px",
+    outline: "none",
+    boxShadow: "0 0 0 2px rgba(59, 130, 246, 0.2)",
 };

@@ -23,7 +23,6 @@
         visibility: hidden;
         transform: translateY(4px);
         pointer-events: none;
-        border: 1px solid #27272a;
         padding: 5px;
         border-radius: 6px;
         &:hover{
@@ -32,7 +31,8 @@
     }
 
     &:hover,
-    &:focus-within {
+    &:focus-within,
+    &.menu-open{
         .TypeD {
             opacity: 0;
             visibility: hidden;
@@ -46,9 +46,19 @@
             pointer-events: auto;
         }
     }
+
     border: 1px solid #27272a;
     transition: border-color 0.2s ease;
     &:hover{
         border-color: #414145;
+    }
+}
+
+.dropdownItem {
+    background: transparent;
+    transition: background-color 0.15s ease;
+
+    &:hover {
+        background: #2f2f33;
     }
 }

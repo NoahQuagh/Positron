@@ -15,7 +15,7 @@ interface DiagramCardOption {
 const DIAGRAM_CARDS: DiagramCardOption[] = [
     {
         id: "mcd",
-        title: "Modèle Conceptuel (MCD)",
+        title: "Modèle Conceptuel",
         subtitle: "Créez vos entités, associations et générez votre MLD",
         icon: "ti ti-database",
         badgeLabel: "FORMATS GÉNÉRÉS",
@@ -51,9 +51,21 @@ const DIAGRAM_CARDS: DiagramCardOption[] = [
     },
 ];
 
-export function DiagramSelectorCards() {
+interface DiagramSelectorCardsProps {
+    onOpenDiagramClick?: () => void;
+}
+
+export function DiagramSelectorCards({ onOpenDiagramClick }: DiagramSelectorCardsProps) {
     const navigate = useNavigate();
     const [hoveredId, setHoveredId] = useState<string | null>(null);
+
+    const handleCardClick = (card: DiagramCardOption) => {
+        if (card.id === "empty" && onOpenDiagramClick) {
+            onOpenDiagramClick();
+            return;
+        }
+        navigate(card.route);
+    };
 
     return (
         <div
@@ -72,7 +84,7 @@ export function DiagramSelectorCards() {
                     <button
                         key={card.id}
                         type="button"
-                        onClick={() => navigate(card.route)}
+                        onClick={() => handleCardClick(card)}
                         onMouseEnter={() => setHoveredId(card.id)}
                         onMouseLeave={() => setHoveredId(null)}
                         style={{
