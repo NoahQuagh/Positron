@@ -46,7 +46,7 @@ export function McdInheritanceNode({
                     fill="var(--bg-node-herit)"
                     stroke={isLinkingMode ? "var(--select-border-color-node-linked)" : isSelected ? "var(--select-border-color-node)" : "var(--border-color-node-herit)"}
                     strokeWidth={2.5}
-                    strokeDasharray={isSelected ? 4 : null}
+                    strokeDasharray={isSelected ? 4 : undefined}
                 />
                 <text x="24" y="31" fill="var(--color-text-node-herit)" fontSize="11" fontWeight="bold" textAnchor="middle">
                     {inheritance.constraint === "NONE" ? "N/A" : inheritance.constraint}

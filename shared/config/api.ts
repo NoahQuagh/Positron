@@ -1,4 +1,4 @@
-const DEFAULT_API_BASE_URL = 'http://localhost:8000/api';
+const DEFAULT_API_BASE_URL = '/api';
 
 function normalizeApiBaseUrl(rawUrl: string): string {
     const trimmed = rawUrl.trim().replace(/\/+$/, '');

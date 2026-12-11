@@ -12,5 +12,8 @@
     "dev:reverb": "php positron-back/artisan reverb:start",
     "dev:project": "npm --prefix positron-project run dev",
     "build": "npm --prefix positron-auth run build && npm --prefix positron-studio run build && npm --prefix positron-project run build"
+  },
+  "dependencies": {
+    "pnpm": "^12.28.0"
   }
 }

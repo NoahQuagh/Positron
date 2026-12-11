@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef, type PointerEvent } from "react";
-import type { McdDiagram } from "../../types/mcd";
+import type {McdDiagram} from "@/types/mcd";
 import { compileMcdToMld, generateSqlFromMcd, type SqlDialect } from "./generator/sqlGenerator";
 import { McdEntityNode } from "./node/McdEntityNode";
 import { McdAssocNode } from "./node/McdAssocNode";
@@ -70,7 +70,7 @@ export function McdEditor({ diagramUuid = null, onDiagramMetaChange }: McdEditor
             roomId: roomUuid,
             userId: currentUserId,
             userName: currentUserName,
-            userAvatar: user?.avatarFileName,
+            userAvatar: user?.avatarFileName ?? undefined,
             userColor: "#3b82f6",
             maxEditors: 10,
         });
@@ -227,7 +227,9 @@ export function McdEditor({ diagramUuid = null, onDiagramMetaChange }: McdEditor
                 ? (prev.inheritances ?? []).map((i) => (inhMap.has(i.id) ? { ...i, ...inhMap.get(i.id)! } : i))
                 : prev.inheritances,
             cifs: cifMap.size
-                ? (prev.cifs ?? []).map((c) => (cifMap.has(c.id) ? { ...c, ...cifMap.get(c.id)! } : c))
+                ? (prev.cifs ?? []).map((c) =>
+                    cifMap.has(c.id) ? { ...c, x: cifMap.get(c.id)!.x, y: cifMap.get(c.id)!.y } : c
+                )
                 : prev.cifs,
             comments: comMap.size
                 ? (prev.comments ?? []).map((c) => (comMap.has(c.id) ? { ...c, ...comMap.get(c.id)! } : c))
