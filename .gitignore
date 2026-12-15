@@ -35,7 +35,6 @@ TestResults.xml
 .env
 **/.env.backup
 **/dist
-**/.env.production
 .phpactor.json
 .phpunit.result.cache
 /.codex

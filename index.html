@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Mobius App</title>
+    <link rel="stylesheet" href="shared/style/styleindex.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
+    <meta name="description"
+          content="Mobius réunit Project (gestion de projet), Studio (diagrammes) et Quark (plugin IntelliJ pour les design patterns).">
+    <link rel="icon" href="shared/icon/brand.png">
+</head>
+<body>
+
+<header>
+    <div class="wrap">
+        <a href="#" class="logo"><img src="shared/icon/brand.png" alt="mobius-brand">Mobius</a>
+        <nav>
+            <a href="#project">Project</a><a href="#studio">Studio</a><a href="#quark">Quark</a>
+            <a class="btn login" href="/auth/">Se connecter <i class="ti ti-login-2"></i></a>
+        </nav>
+    </div>
+</header>
+
+<!--
+  MÉDIAS : chaque emplacement est un <figure class="media" data-type="image|video" data-src="">.
+  Renseignez data-src (ex. data-src="/assets/studio-demo.mp4") et l’image ou la vidéo
+  remplace automatiquement le cadre en pointillés. Vidéo : courte (5–15 s), sans son, en boucle.
+  Optionnel : data-poster="..." (vidéo) et data-alt="..." (image).
+-->
+
+<main>
+    <div class="wrap">
+        <div class="hero">
+            <h1>De la modélisation au déploiement,<br> en boucle continue.</h1>
+
+            <p class="lead">Mobius (Modeling, Organization & Build Integrated Unified Suite) réunit la gestion de
+                projet, la modélisation de diagrammes en temps réel et un plugin IntelliJ qui génère vos design
+                patterns.</p>
+
+            <div class="cta">
+                <a class="btn primary" href="/auth/">Commencer maintenant <i class="ti ti-player-play"></i></a>
+                <a class="simpleBtn" href="#project">Découvrir les outils <i class="ti ti-tools"></i></a>
+            </div>
+
+            <figure class="media" data-type="video" data-src="" data-poster="" data-alt="Aperçu de Mobius">
+                <small>VIDÉO D’ACCUEIL · 16:9 · 1920×1080 · 10–15 s<br>Montage rapide des trois outils</small>
+            </figure>
+        </div>
+
+        <div class="cards" id="outils">
+            <a class="card" data-t="project" href="#project">
+                <div class="card-header">
+                    <div class="ico"><img src="shared/icon/project.jpg"></div>
+                    <h3>Project</h3>
+                </div>
+                <p>Organisez vos tâches, suivez l’avancement et coordonnez votre équipe.</p></a>
+            <a class="card" data-t="studio" href="#studio">
+                <div class="card-header">
+                    <div class="ico"><img src="shared/icon/studio.jpg"></div>
+                    <h3>Studio</h3>
+                </div>
+                <p>Modélisez vos bases de données (MCD) et collaborez en direct.</p></a>
+            <a class="card" data-t="quark" href="#quark">
+                <div class="card-header">
+                    <div class="ico"><img src="shared/icon/quark.jpg"></div>
+                    <h3>Quark</h3>
+                </div>
+                <p>Générez les 23 patrons GoF en un raccourci, directement dans IntelliJ.</p></a>
+        </div>
+    </div>
+
+    <section id="project" data-t="project">
+        <div class="wrap row">
+            <div class="txt">
+                <div class="tag">Mobius Project</div>
+                <h2>Gardez le cap sur vos projets.</h2>
+                <p>Saisie du texte.</p>
+                <ul class="ft">
+                    <li>Projets, tâches et statuts en un coup d’œil</li>
+                    <li>Suivi d’avancement visuel</li>
+                    <li>Collaboration instantanée avec votre équipe</li>
+                </ul>
+                <a class="btn" href="/project/">Ouvrir Project <i class="ti ti-arrow-narrow-right"></i></a>
+            </div>
+            <figure class="media" data-type="image" data-src="" data-alt="Capture de Mobius Project">
+                <small>CAPTURE D’ÉCRAN · 16:9 · 1600×900<br>Vue principale du tableau de projet</small>
+            </figure>
+        </div>
+    </section>
+
+    <section id="studio" data-t="studio">
+        <div class="wrap row rev">
+            <figure class="media" data-type="video" data-src="" data-poster="" data-alt="Démo de Mobius Studio">
+                <small>VIDÉO · 16:9 · 8–12 s<br>Création d’une entité + liaison, en direct à deux curseurs</small>
+            </figure>
+
+            <div class="txt">
+                <div class="tag">Mobius Studio</div>
+                <h2>Dessinez vos données, à plusieurs.</h2>
+                <p>Un éditeur de diagrammes pensé pour la conception à plusieurs, synchronisé en temps réel.</p>
+                <ul class="ft">
+                    <li>Éditeur de MCD/MLD et UML</li>
+                    <li>Collaboration instantanée</li>
+                    <li>Vos diagrammes sauvegardés et accessibles partout</li>
+                </ul>
+                <a class="btn" href="/studio/">Ouvrir Studio <i class="ti ti-arrow-narrow-right"></i></a>
+            </div>
+
+        </div>
+    </section>
+
+    <section id="quark" data-t="quark">
+        <div class="wrap">
+            <div class="row">
+                <div class="txt">
+                    <div class="tag">Quark · Plugin IntelliJ IDEA</div>
+                    <h2>Vos design patterns, générés en un raccourci.</h2>
+                    <p>Appuyez sur <kbd>Alt</kbd> + <kbd>Insert</kbd>, choisissez un patron, et Quark crée classes,
+                        interfaces et relations dans le package actif.</p>
+                    <ul class="ft">
+                        <li>Les 23 patrons du Gang of Four : création, structure, comportement</li>
+                        <li>Code prêt à compiler : imports, <code>@Override</code>, valeurs de retour valides</li>
+                        <li>Mode pédagogique : Javadoc détaillée sur le rôle de chaque participant</li>
+                        <li>Supporté : Java 17+ et IntelliJ IDEA 2024.2+</li>
+                    </ul>
+                    <a class="btn prem">Télécharger Quark<i class="ti ti-download"></i></a>
+                </div>
+                <figure class="media" data-type="video" data-src="" data-poster="" data-alt="Démo du plugin Quark">
+                    <small>VIDÉO / GIF · 16:9 · 8–12 s<br>Alt + Insert → choix du patron → classes générées</small>
+                </figure>
+            </div>
+        </div>
+    </section>
+
+    <section>
+        <div class="wrap flexcol" style="text-align:center">
+            <h2>Sous le capot</h2>
+            <div class="stack">
+                <div class="slider">
+                    <div class="slide-track">
+                        <!-- Série 1 (les 9 logos) -->
+                        <div class="slide"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/react/react-original.svg" alt="React" /></div>
+                        <div class="slide"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/vuejs/vuejs-original.svg" alt="Vue.js" /></div>
+                        <div class="slide"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/vite/vite-original.svg" alt="Vite" /></div>
+                        <div class="slide"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/typescript/typescript-original.svg" alt="TypeScript" /></div>
+                        <div class="slide"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/css3/css3-original.svg" alt="CSS3" /></div>
+                        <div class="slide"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/javascript/javascript-original.svg" alt="JavaScript" /></div>
+                        <div class="slide"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/laravel/laravel-original.svg" alt="Laravel" /></div>
+                        <div class="slide"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/html5/html5-original.svg" alt="HTML5" /></div>
+                        <div class="slide"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/mariadb/mariadb-original.svg" alt="MariaDB" /></div>
+
+                        <!-- Série 2 (copie exacte pour la boucle sans coupure) -->
+                        <div class="slide" aria-hidden="true"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/react/react-original.svg" alt="" /></div>
+                        <div class="slide" aria-hidden="true"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/vuejs/vuejs-original.svg" alt="" /></div>
+                        <div class="slide" aria-hidden="true"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/vite/vite-original.svg" alt="" /></div>
+                        <div class="slide" aria-hidden="true"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/typescript/typescript-original.svg" alt="" /></div>
+                        <div class="slide" aria-hidden="true"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/css3/css3-original.svg" alt="" /></div>
+                        <div class="slide" aria-hidden="true"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/javascript/javascript-original.svg" alt="" /></div>
+                        <div class="slide" aria-hidden="true"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/laravel/laravel-original.svg" alt="" /></div>
+                        <div class="slide" aria-hidden="true"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/html5/html5-original.svg" alt="" /></div>
+                        <div class="slide" aria-hidden="true"><img src="https://cdn.jsdelivr.net/gh/devicons/devicon/icons/mariadb/mariadb-original.svg" alt="" /></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <div class="wrap final">
+        <h2>Prêt à essayer Mobius ?</h2>
+        <p class="sub" style="margin-inline:auto">Créez votre compte et accédez à tous les outils.</p>
+        <div class="cta" style="margin:0">
+            <a class="btn primary" href="/auth/">
+                Créer un compte
+                <i class="ti ti-user"></i>
+            </a>
+        </div>
+    </div>
+</main>
+
+<footer>
+    <div class="wrap">
+        <span>© 2026 Noah Quaghebeur — Mobius</span>
+        <span><a href="/project/">Project</a> · <a href="/studio/">Studio</a> · <a
+                href="https://github.com/NoahQuagh/Quark">Quark</a></span>
+    </div>
+</footer>
+
+<script>
+    document.querySelectorAll('.media[data-src]').forEach(function (el) {
+        var s = el.dataset.src;
+        if (!s) return;
+        var vid = el.dataset.type === 'video', m = document.createElement(vid ? 'video' : 'img');
+        m.src = s;
+        if (vid) {
+            m.muted = true;
+            m.autoplay = true;
+            m.loop = true;
+            m.playsInline = true;
+            if (el.dataset.poster) m.poster = el.dataset.poster;
+        } else {
+            m.alt = el.dataset.alt || '';
+            m.loading = 'lazy';
+        }
+        el.replaceChildren(m);
+        el.classList.add('filled');
+    });
+</script>
+</body>
+</html>

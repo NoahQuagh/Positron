@@ -6,12 +6,62 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.svg': 'image/svg+xml',
+  '.webp': 'image/webp',
+  '.ico': 'image/x-icon',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+  '.woff2': 'font/woff2',
+};
+
+function serveRootStaticFile(pathname, res) {
+  // On n'autorise que la racine (index.html) et les assets du dossier /shared/ (et /assets/ si tu ajoutes tes vidéos)
+  let relativePath = null;
+  if (pathname === '/') {
+    relativePath = 'index.html';
+  } else if (pathname.startsWith('/shared/') || pathname.startsWith('/assets/')) {
+    relativePath = pathname.slice(1);
+  } else {
+    return false;
+  }
+
+  const resolvedPath = path.resolve(ROOT_DIR, relativePath);
+
+  // Sécurité : empêche la traversée de répertoires (../)
+  if (!resolvedPath.startsWith(ROOT_DIR)) {
+    return false;
+  }
+
+  if (!fs.existsSync(resolvedPath) || fs.statSync(resolvedPath).isDirectory()) {
+    return false;
+  }
+
+  const ext = path.extname(resolvedPath).toLowerCase();
+  const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+  const content = fs.readFileSync(resolvedPath);
+
+  res.writeHead(200, {
+    'Content-Type': contentType,
+    'Content-Length': content.length,
+  });
+  res.end(content);
+  return true;
+}
+
 function loadRootApiUrl() {
   if (process.env.VITE_API_URL) {
     return process.env.VITE_API_URL;
   }
 
-  for (const filename of ['.env.local', '.env.development.local', '.env', '.env.development']) {
+  for (const filename of ['.env.development.local', '.env.development.development.local', '.env.development', '.env.development.development']) {
     const filePath = path.join(ROOT_DIR, filename);
     if (!fs.existsSync(filePath)) continue;
     const lines = fs.readFileSync(filePath, 'utf8').split(/\r?\n/);
@@ -50,42 +100,42 @@ export const PROXY_PORT = Number(process.env.PROXY_PORT || process.env.PORT || 3
 
 export const ROUTES = [
   {
-    name: 'positron-auth',
+    name: 'mobius-auth',
     prefix: '/auth',
     host: 'localhost',
     port: 5173,
     redirectBare: true,
   },
   {
-    name: 'positron-studio',
+    name: 'mobius-studio',
     prefix: '/studio',
     host: 'localhost',
     port: 5174,
     redirectBare: true,
   },
   {
-    name: 'positron-project',
+    name: 'mobius-project',
     prefix: '/project',
     host: 'localhost',
     port: 5175,
     redirectBare: true,
   },
   {
-    name: 'positron-back (api)',
+    name: 'mobius-back (api)',
     prefix: '/api',
     host: BACKEND_TARGET.host,
     port: BACKEND_TARGET.port,
     redirectBare: false,
   },
   {
-    name: 'positron-back (sanctum)',
+    name: 'mobius-back (sanctum)',
     prefix: '/sanctum',
     host: BACKEND_TARGET.host,
     port: BACKEND_TARGET.port,
     redirectBare: false,
   },
   {
-    name: 'positron-back (cdn)',
+    name: 'mobius-back (cdn)',
     prefix: '/cdn',
     host: BACKEND_TARGET.host,
     port: BACKEND_TARGET.port,
@@ -102,90 +152,6 @@ function matchRoute(pathname) {
   return null;
 }
 
-function renderHubPage(port) {
-  return `<!DOCTYPE html>
-<html lang="fr">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Positron — Dev Proxy</title>
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      min-height: 100vh;
-      display: grid;
-      place-items: center;
-      background: #09090b;
-      color: #fafafa;
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      padding: 24px;
-    }
-    .container { max-width: 680px; width: 100%; }
-    .badge {
-      display: inline-block;
-      font-size: 12px;
-      padding: 4px 10px;
-      border-radius: 999px;
-      background: #18181b;
-      border: 1px solid #27272a;
-      color: #a1a1aa;
-      margin-bottom: 12px;
-    }
-    h1 { font-size: 28px; margin-bottom: 8px; }
-    p.sub { color: #a1a1aa; font-size: 14px; margin-bottom: 24px; }
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-      gap: 14px;
-    }
-    a.card {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      padding: 18px;
-      border-radius: 12px;
-      background: #18181b;
-      border: 1px solid #27272a;
-      color: inherit;
-      text-decoration: none;
-      transition: border-color 0.15s, transform 0.15s;
-    }
-    a.card:hover {
-      border-color: #3b82f6;
-      transform: translateY(-2px);
-    }
-    .card strong { font-size: 16px; }
-    .card span.path { font-family: ui-monospace, monospace; font-size: 13px; color: #60a5fa; }
-    .card span.port { font-size: 12px; color: #71717a; margin-top: 4px; }
-  </style>
-</head>
-<body>
-  <div class="container">
-    <span class="badge">Proxy actif sur localhost:${port}</span>
-    <h1>Positron Dev Hub</h1>
-    <p class="sub">Les 3 fronts partagent la même origine (cookies et localStorage unifiés).</p>
-    <div class="grid">
-      <a class="card" href="/project/">
-        <strong>Positron Project</strong>
-        <span class="path">/project/</span>
-        <span class="port">Vite → localhost:5175</span>
-      </a>
-      <a class="card" href="/auth/">
-        <strong>Positron Auth</strong>
-        <span class="path">/auth/</span>
-        <span class="port">Vite → localhost:5173</span>
-      </a>
-      <a class="card" href="/studio/">
-        <strong>Positron Studio</strong>
-        <span class="path">/studio/</span>
-        <span class="port">Vite → localhost:5174</span>
-      </a>
-    </div>
-  </div>
-</body>
-</html>`;
-}
-
 export function startProxy(port = PROXY_PORT) {
   const server = http.createServer((req, res) => {
     const rawUrl = req.url || '/';
@@ -193,20 +159,13 @@ export function startProxy(port = PROXY_PORT) {
     const pathname = qIndex === -1 ? rawUrl : rawUrl.slice(0, qIndex);
     const search = qIndex === -1 ? '' : rawUrl.slice(qIndex);
 
-    if (pathname === '/') {
-      const html = renderHubPage(port);
-      res.writeHead(200, {
-        'Content-Type': 'text/html; charset=utf-8',
-        'Content-Length': Buffer.byteLength(html),
-      });
-      res.end(html);
-      return;
-    }
-
     const route = matchRoute(pathname);
     if (!route) {
+      if (serveRootStaticFile(pathname, res)) {
+        return;
+      }
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-      res.end(`Aucune route configurée sur le proxy pour "${pathname}". Essayez /project/, /auth/ ou /studio/.`);
+      res.end(`Aucune route configurée sur le proxy pour "${pathname}". Essayez /, /project/, /auth/ ou /studio/.`);
       return;
     }
 
@@ -218,27 +177,27 @@ export function startProxy(port = PROXY_PORT) {
 
     const upstreamOrigin = `http://${route.host}:${route.port}`;
     const proxyReq = http.request(
-      {
-        hostname: route.host,
-        port: route.port,
-        method: req.method,
-        path: rawUrl,
-        headers: {
-          ...req.headers,
-          host: `${route.host}:${route.port}`,
-          'x-forwarded-host': req.headers.host || `localhost:${port}`,
-          'x-forwarded-proto': 'http',
-          'x-forwarded-for': req.socket.remoteAddress || '127.0.0.1',
+        {
+          hostname: route.host,
+          port: route.port,
+          method: req.method,
+          path: rawUrl,
+          headers: {
+            ...req.headers,
+            host: `${route.host}:${route.port}`,
+            'x-forwarded-host': req.headers.host || `localhost:${port}`,
+            'x-forwarded-proto': 'http',
+            'x-forwarded-for': req.socket.remoteAddress || '127.0.0.1',
+          },
         },
-      },
-      (proxyRes) => {
-        const headers = { ...proxyRes.headers };
-        if (typeof headers.location === 'string' && headers.location.startsWith(upstreamOrigin)) {
-          headers.location = headers.location.slice(upstreamOrigin.length) || '/';
+        (proxyRes) => {
+          const headers = { ...proxyRes.headers };
+          if (typeof headers.location === 'string' && headers.location.startsWith(upstreamOrigin)) {
+            headers.location = headers.location.slice(upstreamOrigin.length) || '/';
+          }
+          res.writeHead(proxyRes.statusCode || 502, headers);
+          proxyRes.pipe(res);
         }
-        res.writeHead(proxyRes.statusCode || 502, headers);
-        proxyRes.pipe(res);
-      }
     );
 
     proxyReq.on('error', (err) => {
@@ -247,7 +206,7 @@ export function startProxy(port = PROXY_PORT) {
         return;
       }
       const wantsJson =
-        route.prefix === '/api' || (req.headers.accept && req.headers.accept.includes('application/json'));
+          route.prefix === '/api' || (req.headers.accept && req.headers.accept.includes('application/json'));
       if (wantsJson) {
         const payload = JSON.stringify({
           success: false,
@@ -258,7 +217,7 @@ export function startProxy(port = PROXY_PORT) {
       } else {
         res.writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8' });
         res.end(
-          `502 Bad Gateway — ${route.name} (${route.host}:${route.port}) n'est pas encore démarré (${err.code || err.message}).`
+            `502 Bad Gateway — ${route.name} (${route.host}:${route.port}) n'est pas encore démarré (${err.code || err.message}).`
         );
       }
     });
@@ -316,11 +275,12 @@ export function startProxy(port = PROXY_PORT) {
   return new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(port, () => {
-      console.log(`\x1b[32m[proxy]\x1b[0m Positron Dev Proxy actif sur \x1b[1mhttp://localhost:${port}\x1b[0m`);
-      console.log(`        ├─ \x1b[36mhttp://localhost:${port}/project/\x1b[0m → positron-project (:5175)`);
-      console.log(`        ├─ \x1b[35mhttp://localhost:${port}/auth/\x1b[0m    → positron-auth    (:5173)`);
-      console.log(`        ├─ \x1b[33mhttp://localhost:${port}/studio/\x1b[0m  → positron-studio  (:5174)`);
-      console.log(`        └─ \x1b[90mhttp://localhost:${port}/api\x1b[0m      → positron-back    (${BACKEND_TARGET.host}:${BACKEND_TARGET.port})`);
+      console.log(`\x1b[32m[proxy]\x1b[0m Mobius Dev Proxy actif sur \x1b[1mhttp://localhost:${port}\x1b[0m`);
+      console.log(`        ├─ \x1b[37mhttp://localhost:${port}/\x1b[0m         → index.html (racine)`);
+      console.log(`        ├─ \x1b[36mhttp://localhost:${port}/project/\x1b[0m → mobius-project (:5175)`);
+      console.log(`        ├─ \x1b[35mhttp://localhost:${port}/auth/\x1b[0m    → mobius-auth    (:5173)`);
+      console.log(`        ├─ \x1b[33mhttp://localhost:${port}/studio/\x1b[0m  → mobius-studio  (:5174)`);
+      console.log(`        └─ \x1b[90mhttp://localhost:${port}/api\x1b[0m      → mobius-back    (${BACKEND_TARGET.host}:${BACKEND_TARGET.port})`);
       resolve(server);
     });
   });
