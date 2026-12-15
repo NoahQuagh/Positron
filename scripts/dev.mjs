@@ -11,7 +11,7 @@ const REVERB_PORT = Number(process.env.REVERB_PORT ?? 8080);
 const SERVICES = [
   {
     name: 'auth',
-    dir: 'positron-auth',
+    dir: 'mobius-auth',
     port: 5173,
     color: '\x1b[35m',
     cmd: 'npm',
@@ -19,7 +19,7 @@ const SERVICES = [
   },
   {
     name: 'studio',
-    dir: 'positron-studio',
+    dir: 'mobius-studio',
     port: 5174,
     color: '\x1b[33m',
     cmd: 'npm',
@@ -27,7 +27,7 @@ const SERVICES = [
   },
   {
     name: 'project',
-    dir: 'positron-project',
+    dir: 'mobius-project',
     port: 5175,
     color: '\x1b[36m',
     cmd: 'npm',
@@ -35,7 +35,7 @@ const SERVICES = [
   },
   {
     name: 'reverb',
-    dir: 'positron-back',
+    dir: 'mobius-back',
     port: REVERB_PORT,
     color: '\x1b[32m',
     cmd: 'php',
@@ -43,11 +43,11 @@ const SERVICES = [
   },
   {
     name: 'back',
-    dir: 'positron-back',
+    dir: 'mobius-back',
     port: 8000,
     color: '\x1b[38m',
     cmd: 'php',
-    args: ['artisan', 'serve'],
+    args: ['artisan', 'serve','--port=8000'],
   },
 ];
 

@@ -14,7 +14,7 @@ body {
     text-decoration: none;
     color: #f4f4f5;
     font-weight: 600;
-    font-size: 15px;
+    font-size: 25px;
     line-height: 1;
     letter-spacing: -0.01em;
     white-space: nowrap;
@@ -24,6 +24,12 @@ body {
         color: #71717a;
         font-weight: 500;
     }
+}
+
+.auth-side-copy{
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
 }
 
 .auth-page {
@@ -147,8 +153,6 @@ body {
     gap: 7px;
     padding: 5px 12px;
     border-radius: var(--radiusBox-xs);
-    background: rgb(1 77 195 / 0.75);
-    border: 1px solid #1b6ed3;
     color: var(--color-second-secondary);
     font-family: var(--font-text);
     font-size: var(--text-xs);
