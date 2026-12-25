@@ -18,7 +18,17 @@ import type {
     InheritanceConstraint,
     InheritanceStrategy,
     CifKind,
+    InterAssociationOperator,
 } from "@/types/mcd.ts";
+import {
+    INTER_OPERATORS,
+    INTER_OPERATOR_ORDER,
+    commonEntityIds,
+    normalizeCif,
+    resolveInterAssociations,
+    resolveInterScope,
+    retargetCifKind,
+} from "../constants/cifMeta";
 import { formatAttributeSqlType } from "../generator/sqlGenerator.ts";
 
 const BASE_SQL_TYPES: SqlBaseType[] = [
@@ -959,141 +969,302 @@ export function McdInspector({
             )}
 
             {/* ======================== CONTRAINTE CIF ======================== */}
-            {selectedCif && (
-                <div style={{ ...sectionCardStyle, display: "flex", flexDirection: "column", gap: 12 }}>
-                    <div>
-                        <label style={labelStyle}>Type de contrainte CIF</label>
-                        <select
-                            value={selectedCif.kind}
-                            onChange={(e) =>
-                                onUpdateCif(selectedCif.id, (c) => ({
-                                    ...c,
-                                    kind: e.target.value as CifKind,
-                                }))
-                            }
-                            style={inputStyle}
-                        >
-                            <option value="CIF_UNICITE">CIF d'unicité (dépendance fonctionnelle)</option>
-                            <option value="CIF_INTER_RELATION">CIF inter-relation (entre associations)</option>
-                            <option value="CIF_SPECIALISATION">CIF sur spécialisation (héritage)</option>
-                        </select>
-                    </div>
+            {selectedCif && (() => {
+                const cif = normalizeCif(selectedCif);
+                const patch = (fn: (c: McdCifConstraint) => McdCifConstraint) =>
+                    onUpdateCif(selectedCif.id, (c) => fn(normalizeCif(c)));
 
-                    <div>
-                        <label style={labelStyle}>Nom / Code contrainte</label>
-                        <DebouncedInput
-                            placeholder="ex: cif_unicite_email"
-                            value={selectedCif.name}
-                            onChangeValue={(val) => onUpdateCif(selectedCif.id, (c) => ({ ...c, name: val }))}
-                            style={inputStyle}
-                        />
-                    </div>
+                // ---- CIF sur association ----
+                const assoc = associations.find((a) => a.id === cif.associationIds[0]);
+                const legEntities = Array.from(new Set((assoc?.links ?? []).map((l) => l.entityId)))
+                    .map((id) => entities.find((e) => e.id === id))
+                    .filter((e): e is McdEntity => Boolean(e));
 
-                    <div>
-                        <label style={labelStyle}>Entités concernées</label>
-                        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                            {entities.map((ent) => {
-                                const checked = selectedCif.entityIds.includes(ent.id);
-                                return (
-                                    <label key={ent.id} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, cursor: "pointer" }}>
-                                        <input
-                                            type="checkbox"
-                                            checked={checked}
-                                            onChange={(e) =>
-                                                onUpdateCif(selectedCif.id, (c) => ({
-                                                    ...c,
-                                                    entityIds: e.target.checked
-                                                        ? [...c.entityIds, ent.id]
-                                                        : c.entityIds.filter((id) => id !== ent.id),
-                                                }))
-                                            }
-                                        />
-                                        {ent.name}
-                                    </label>
-                                );
-                            })}
-                        </div>
-                    </div>
+                type Role = "source" | "target" | "none";
+                const roleOf = (id: string): Role =>
+                    cif.targetEntityId === id ? "target" : cif.entityIds.includes(id) ? "source" : "none";
+                const setRole = (id: string, role: Role) =>
+                    patch((c) => {
+                        const sources = c.entityIds.filter((x) => x !== id);
+                        if (role === "source") return { ...c, entityIds: [...sources, id], targetEntityId: c.targetEntityId === id ? undefined : c.targetEntityId };
+                        if (role === "target") return { ...c, entityIds: sources, targetEntityId: id };
+                        return { ...c, entityIds: sources, targetEntityId: c.targetEntityId === id ? undefined : c.targetEntityId };
+                    });
 
-                    {/* Sélection des attributs si CIF d'unicité */}
-                    {selectedCif.kind === "CIF_UNICITE" && selectedCif.entityIds.length > 0 && (
+                // ---- Contrainte inter-associations ----
+                const operator: InterAssociationOperator = cif.operator ?? "X";
+                const chosenAssocs = resolveInterAssociations(cif, associations);
+                const common = chosenAssocs.length >= 2 ? commonEntityIds(chosenAssocs) : [];
+                const scope = resolveInterScope(cif, chosenAssocs);
+
+                const filterEntityIdsForAssocs = (prevEntityIds: string[], nextAssocIds: string[]) => {
+                    const nextAssocs = resolveInterAssociations({ ...cif, associationIds: nextAssocIds }, associations);
+                    if (nextAssocs.length < 2) return prevEntityIds;
+                    const nextCommon = commonEntityIds(nextAssocs);
+                    return prevEntityIds.filter((eid) => nextCommon.includes(eid));
+                };
+
+                const toggleAssoc = (id: string, on: boolean) =>
+                    patch((c) => {
+                        const nextAssocIds = on
+                            ? c.associationIds.includes(id)
+                                ? c.associationIds
+                                : [...c.associationIds, id]
+                            : c.associationIds.filter((x) => x !== id);
+                        return {
+                            ...c,
+                            associationIds: nextAssocIds,
+                            entityIds: filterEntityIdsForAssocs(c.entityIds, nextAssocIds),
+                        };
+                    });
+
+                const cardinalityConflict = (() => {
+                    if (chosenAssocs.length < 2 || scope.length === 0) return null;
+                    if (operator === "X" || operator === "XT") {
+                        const mandatoryCount = scope.some((pid) => {
+                            const count = chosenAssocs.filter((a) =>
+                                a.links.some((l) => l.entityId === pid && l.cardinality.startsWith("1"))
+                            ).length;
+                            return count >= 2;
+                        });
+                        if (mandatoryCount) {
+                            return `Attention : une entité pivot a une cardinalité minimale 1 sur au moins deux associations en exclusion (${operator}), ce qui est contradictoire.`;
+                        }
+                    }
+                    return null;
+                })();
+
+                const hint = (text: string, warn = false) => (
+                    <p style={{ margin: 0, fontSize: 12, color: warn ? "#fbbf24" : "#a1a1aa" }}>{text}</p>
+                );
+
+                return (
+                    <div style={{ ...sectionCardStyle, display: "flex", flexDirection: "column", gap: 12 }}>
                         <div>
-                            <label style={labelStyle}>Attributs d'unicité (UNIQUE SQL)</label>
-                            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                                {entities
-                                    .filter((e) => selectedCif.entityIds.includes(e.id))
-                                    .flatMap((e) =>
-                                        e.attributes.map((attr) => ({
-                                            entityName: e.name,
-                                            attr,
-                                        }))
-                                    )
-                                    .map(({ entityName, attr }) => {
-                                        const isChecked = (selectedCif.attributeIds ?? []).includes(attr.id);
+                            <label style={labelStyle}>Type de contrainte</label>
+                            <select
+                                value={cif.kind}
+                                onChange={(e) => onUpdateCif(selectedCif.id, (c) => retargetCifKind(normalizeCif(c), e.target.value as CifKind))}
+                                style={inputStyle}
+                            >
+                                <option value="CIF_UNICITE">CIF sur association (unicité)</option>
+                                <option value="CIF_INTER_RELATION">Contrainte inter-associations</option>
+                                {cif.kind === "CIF_SPECIALISATION" && (
+                                    <option value="CIF_SPECIALISATION">CIF sur spécialisation (obsolète)</option>
+                                )}
+                            </select>
+                        </div>
+
+                        <div>
+                            <label style={labelStyle}>Nom / Code contrainte</label>
+                            <DebouncedInput
+                                placeholder="ex: cif_vente"
+                                value={cif.name}
+                                onChangeValue={(val) => patch((c) => ({ ...c, name: val }))}
+                                style={inputStyle}
+                            />
+                        </div>
+
+                        {cif.kind === "CIF_SPECIALISATION" &&
+                            hint("Obsolète : réglez X / T / XT directement sur l'héritage (rond d'héritage), ou changez le type de cette contrainte.", true)}
+
+                        {/* ---------- CIF sur association ---------- */}
+                        {cif.kind === "CIF_UNICITE" && (
+                            <>
+                                {hint("Pointillé vers l'association, traits pleins vers les entités sources, flèche vers l'entité cible. Sur le canvas : cliquez l'association, puis cliquez une entité 1 fois = source, 2 fois = cible, 3 fois = retirer.")}
+
+                                <div>
+                                    <label style={labelStyle}>Association (trait pointillé)</label>
+                                    <select
+                                        value={cif.associationIds[0] ?? ""}
+                                        onChange={(e) =>
+                                            patch((c) => ({ ...c, associationIds: e.target.value ? [e.target.value] : [], entityIds: [], targetEntityId: undefined }))
+                                        }
+                                        style={inputStyle}
+                                    >
+                                        <option value="">— choisir une association —</option>
+                                        {associations.map((a) => (
+                                            <option key={a.id} value={a.id}>
+                                                {a.name}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+
+                                {assoc && (
+                                    <div>
+                                        <label style={labelStyle}>Entités de l'association</label>
+                                        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                                            {legEntities.map((ent) => (
+                                                <div key={ent.id} style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                                                    <span style={{ flex: 1, fontSize: 13 }}>{ent.name}</span>
+                                                    <select
+                                                        value={roleOf(ent.id)}
+                                                        onChange={(e) => setRole(ent.id, e.target.value as Role)}
+                                                        style={{ ...inputStyle, width: 170 }}
+                                                    >
+                                                        <option value="none">Non utilisée</option>
+                                                        <option value="source">Source (trait plein)</option>
+                                                        <option value="target">Cible (flèche)</option>
+                                                    </select>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+                                {assoc && (cif.entityIds.length === 0 || !cif.targetEntityId) &&
+                                    hint("Il faut au moins une entité source et une entité cible.", true)}
+                            </>
+                        )}
+
+                        {/* ---------- Contrainte inter-associations ---------- */}
+                        {cif.kind === "CIF_INTER_RELATION" && (
+                            <>
+                                <div>
+                                    <label style={labelStyle}>Opérateur</label>
+                                    <select
+                                        value={operator}
+                                        onChange={(e) => {
+                                            const op = e.target.value as InterAssociationOperator;
+                                            patch((c) => ({ ...c, operator: op, associationIds: op === "I" ? c.associationIds.slice(0, 2) : c.associationIds }));
+                                        }}
+                                        style={inputStyle}
+                                    >
+                                        {INTER_OPERATOR_ORDER.map((op) => (
+                                            <option key={op} value={op}>
+                                                {INTER_OPERATORS[op].label}
+                                            </option>
+                                        ))}
+                                    </select>
+                                    <div style={{ marginTop: 6 }}>{hint(INTER_OPERATORS[operator].description)}</div>
+                                </div>
+
+                                {operator !== "I" ? (
+                                    <div>
+                                        <label style={labelStyle}>Associations reliées</label>
+                                        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                                            {associations.length === 0 && hint("Aucune association dans le diagramme.", true)}
+                                            {associations.map((a) => (
+                                                <label key={a.id} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, cursor: "pointer" }}>
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={cif.associationIds.includes(a.id)}
+                                                        onChange={(e) => toggleAssoc(a.id, e.target.checked)}
+                                                    />
+                                                    {a.name}
+                                                </label>
+                                            ))}
+                                        </div>
+                                    </div>
+                                ) : (
+                                    (["Association source", "Association cible (flèche)"] as const).map((label, idx) => {
+                                        const otherId = cif.associationIds[idx === 0 ? 1 : 0] ?? "";
                                         return (
-                                            <label key={attr.id} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, cursor: "pointer" }}>
-                                                <input
-                                                    type="checkbox"
-                                                    checked={isChecked}
+                                            <div key={label}>
+                                                <label style={labelStyle}>{label}</label>
+                                                <select
+                                                    value={cif.associationIds[idx] ?? ""}
                                                     onChange={(e) =>
-                                                        onUpdateCif(selectedCif.id, (c) => ({
-                                                            ...c,
-                                                            attributeIds: e.target.checked
-                                                                ? [...(c.attributeIds ?? []), attr.id]
-                                                                : (c.attributeIds ?? []).filter((id) => id !== attr.id),
-                                                        }))
+                                                        patch((c) => {
+                                                            const next = [c.associationIds[0] ?? "", c.associationIds[1] ?? ""];
+                                                            next[idx] = e.target.value;
+                                                            const nextAssocIds =
+                                                                !next[0] && !next[1]
+                                                                    ? []
+                                                                    : !next[1]
+                                                                        ? [next[0]]
+                                                                        : next;
+                                                            return {
+                                                                ...c,
+                                                                associationIds: nextAssocIds,
+                                                                entityIds: filterEntityIdsForAssocs(c.entityIds, nextAssocIds),
+                                                            };
+                                                        })
                                                     }
-                                                />
-                                                <span style={{ color: "#a1a1aa" }}>{entityName}.</span>
-                                                <strong>{attr.name}</strong>
-                                            </label>
+                                                    style={inputStyle}
+                                                >
+                                                    <option value="">— choisir —</option>
+                                                    {associations.map((a) => (
+                                                        <option key={a.id} value={a.id} disabled={a.id === otherId}>
+                                                            {a.name}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            </div>
                                         );
-                                    })}
-                            </div>
-                        </div>
-                    )}
+                                    })
+                                )}
 
-                    {/* Sélection des associations si CIF inter-relation */}
-                    {selectedCif.kind === "CIF_INTER_RELATION" && associations.length > 0 && (
+                                {chosenAssocs.length >= 2 && (
+                                    <div>
+                                        <label style={labelStyle}>Portée (entités communes, traits pointillés)</label>
+                                        {common.length === 0 ? (
+                                            hint("Ces associations n'ont aucune entité en commun : la contrainte n'a pas de sens.", true)
+                                        ) : (
+                                            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                                                {common.map((id) => {
+                                                    const ent = entities.find((e) => e.id === id);
+                                                    const isChecked = scope.includes(id);
+                                                    const isLast = isChecked && scope.length <= 1;
+                                                    return (
+                                                        <label
+                                                            key={id}
+                                                            title={isLast ? "Au moins une entité pivot est requise" : undefined}
+                                                            style={{
+                                                                display: "flex",
+                                                                alignItems: "center",
+                                                                gap: 8,
+                                                                fontSize: 13,
+                                                                cursor: isLast ? "not-allowed" : "pointer",
+                                                                opacity: isLast ? 0.8 : 1,
+                                                            }}
+                                                        >
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={isChecked}
+                                                                disabled={isLast}
+                                                                onChange={(e) =>
+                                                                    patch((c) => {
+                                                                        if (!e.target.checked && scope.length <= 1) return c;
+                                                                        return {
+                                                                            ...c,
+                                                                            entityIds: e.target.checked
+                                                                                ? [...scope.filter((x) => x !== id), id]
+                                                                                : scope.filter((x) => x !== id),
+                                                                        };
+                                                                    })
+                                                                }
+                                                            />
+                                                            {ent?.name ?? id}
+                                                        </label>
+                                                    );
+                                                })}
+                                                {hint("Cas n°1 du cours : cochez Personne seule pour « même dans des cours différents », Personne + Cours pour « dans le même cours ».")}
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
+
+                                {cardinalityConflict && hint(cardinalityConflict, true)}
+
+                                {chosenAssocs.length < 2 &&
+                                    hint("Reliez au moins deux associations (cases ci-dessus, ou cliquez-les sur le canvas).", true)}
+                            </>
+                        )}
+
                         <div>
-                            <label style={labelStyle}>Associations liées</label>
-                            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                                {associations.map((assoc) => {
-                                    const checked = selectedCif.associationIds.includes(assoc.id);
-                                    return (
-                                        <label key={assoc.id} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, cursor: "pointer" }}>
-                                            <input
-                                                type="checkbox"
-                                                checked={checked}
-                                                onChange={(e) =>
-                                                    onUpdateCif(selectedCif.id, (c) => ({
-                                                        ...c,
-                                                        associationIds: e.target.checked
-                                                            ? [...c.associationIds, assoc.id]
-                                                            : c.associationIds.filter((id) => id !== assoc.id),
-                                                    }))
-                                                }
-                                            />
-                                            {assoc.name}
-                                        </label>
-                                    );
-                                })}
-                            </div>
+                            <label style={labelStyle}>Règle métier / Description</label>
+                            <DebouncedTextarea
+                                rows={3}
+                                placeholder="Décrivez la contrainte..."
+                                value={cif.description ?? ""}
+                                onChangeValue={(val) => patch((c) => ({ ...c, description: val }))}
+                                style={{ ...inputStyle, resize: "vertical", fontSize: 12 }}
+                            />
                         </div>
-                    )}
-
-                    <div>
-                        <label style={labelStyle}>Règle métier / Description</label>
-                        <DebouncedTextarea
-                            rows={3}
-                            placeholder="Décrivez la contrainte fonctionnelle..."
-                            value={selectedCif.description ?? ""}
-                            onChangeValue={(val) => onUpdateCif(selectedCif.id, (c) => ({ ...c, description: val }))}
-                            style={{ ...inputStyle, resize: "vertical", fontSize: 12 }}
-                        />
                     </div>
-                </div>
-            )}
+                );
+            })()}
 
             {/* ======================== COMMENTAIRE ======================== */}
             {selectedComment && (

@@ -141,7 +141,7 @@ export function McdToolsSlot({
                         onClick={() => setCifMenuOpen((prev) => !prev)}
                         className="btn-toolSlot"
                         style={btnStyleTool(cifMenuOpen ? "#27272a" : "transparent")}
-                        title="Ajouter une contrainte CIF (Unicité, Inter-relation, Spécialisation)"
+                        title="Ajouter une contrainte (CIF sur association, contrainte inter-associations)"
                     >
                         <i className="ti ti-circle-letter-c" />
                     </button>
@@ -157,7 +157,7 @@ export function McdToolsSlot({
                                 style={cifDropdownItemStyle}
                             >
                                 <i className="ti ti-diamond" style={{ color: "#0891b2" }} />
-                                <span>CIF d'unicité</span>
+                                <span>CIF sur association (unicité)</span>
                             </button>
                             <button
                                 type="button"
@@ -167,19 +167,8 @@ export function McdToolsSlot({
                                 }}
                                 style={cifDropdownItemStyle}
                             >
-                                <i className="ti ti-arrows-join-2" style={{ color: "#d97706" }} />
-                                <span>CIF inter-relation</span>
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    setCifMenuOpen(false);
-                                    onAddCifConstraint("CIF_SPECIALISATION");
-                                }}
-                                style={cifDropdownItemStyle}
-                            >
-                                <i className="ti ti-triangle" style={{ color: "#7c3aed" }} />
-                                <span>CIF sur spécialisation</span>
+                                <i className="ti ti-arrows-join-2" style={{ color: "#ca8a04" }} />
+                                <span>Contrainte inter-associations (X, S, T, XT, I)</span>
                             </button>
                         </div>
                     )}
@@ -225,7 +214,7 @@ const cifDropdownMenuStyle: CSSProperties = {
     position: "absolute",
     bottom: "calc(100% + 4px)",
     left: 0,
-    minWidth: 220,
+    minWidth: 300,
     padding: 5,
     borderRadius: 8,
     background: "#18181b",

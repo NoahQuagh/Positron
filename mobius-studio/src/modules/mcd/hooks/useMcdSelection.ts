@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import type { McdDiagram } from "../../../types/mcd";
 import type { SelectionBox } from "../../../components/diagram-engine/DiagramCanvas";
 import type { DraggableNodeItem } from "../../../components/diagram-engine/useNodeDrag";
+import { CIF_NODE_SIZE } from "../node/McdCifNode";
 import {
     rectsIntersect,
     type AssocLinkingSession,
@@ -77,7 +78,7 @@ export function useMcdSelection({
         }
 
         for (const cif of diagram.cifs ?? []) {
-            if (rectsIntersect(box, { x: cif.x, y: cif.y, width: 80, height: 36 })) {
+            if (rectsIntersect(box, { x: cif.x, y: cif.y, width: CIF_NODE_SIZE, height: CIF_NODE_SIZE })) {
                 matched.push({ kind: "cif", id: cif.id });
             }
         }

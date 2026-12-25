@@ -19,7 +19,15 @@ export type SqlAttributeType = string;
 export type InheritanceConstraint = "XT" | "X" | "T" | "NONE";
 export type InheritanceStrategy = "JOINED" | "SINGLE_TABLE";
 
+/**
+ * CIF_UNICITE        : CIF sur une association (cours ch.2) — les entités "déterminantes" fixent l'entité déterminée.
+ * CIF_INTER_RELATION : contrainte entre associations (cours ch.3/4) — opérateur X, S, T, XT ou I.
+ * CIF_SPECIALISATION : OBSOLÈTE — la contrainte de spécialisation (X/T/XT) se règle sur l'héritage.
+ */
 export type CifKind = "CIF_UNICITE" | "CIF_INTER_RELATION" | "CIF_SPECIALISATION";
+
+/** Opérateurs des contraintes inter-associations (cours ch.3 et 4). */
+export type InterAssociationOperator = "X" | "S" | "T" | "XT" | "I";
 
 export interface McdAttribute {
     id: string;
@@ -83,8 +91,21 @@ export interface McdCifConstraint {
     entityIds: string[];
     /** IDs des associations concernées (ex: CIF inter-relation) */
     associationIds: string[];
-    /** Attributs ciblés pour une CIF d'unicité */
+    /** @deprecated ancienne CIF d'unicité par attributs (non reprise dans le cours) */
     attributeIds?: string[];
+    /**
+     * CIF_INTER_RELATION : opérateur de la contrainte.
+     * Pour "I" (inclusion) : associationIds[0] = association source, associationIds[1] = association cible.
+     * entityIds = "portée" : entités communes aux associations (vide = toutes les entités communes).
+     * CIF_UNICITE : voir targetEntityId.
+     */
+    operator?: InterAssociationOperator;
+    /**
+     * CIF_UNICITE : entité CIBLE (la flèche du schéma). entityIds = entités sources (traits pleins),
+     * associationIds[0] = l'association (trait pointillé).
+     * CIF_INTER_RELATION : non utilisé.
+     */
+    targetEntityId?: string;
     x: number;
     y: number;
 }

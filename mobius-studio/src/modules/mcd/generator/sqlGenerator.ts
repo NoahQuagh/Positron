@@ -2,10 +2,12 @@ import type {
     McdDiagram,
     McdEntity,
     McdAttribute,
+    McdCifConstraint,
     McdLink,
     MldTable,
     MldColumn,
 } from "../../../types/mcd.ts";
+import { normalizeCif } from "../constants/cifMeta.ts";
 
 export type SqlDialect = "mysql" | "postgresql";
 
@@ -86,6 +88,30 @@ const getPrimaryKey = (entity: McdEntity): McdAttribute => {
 };
 
 const isMaxMany = (card: string): boolean => card.endsWith(",n");
+
+const dedupeColumnName = (columns: MldColumn[], baseName: string): string => {
+    if (!columns.some((c) => c.name === baseName)) return baseName;
+    let i = 2;
+    while (columns.some((c) => c.name === `${baseName}_${i}`)) i++;
+    return `${baseName}_${i}`;
+};
+
+const pushAssocAttributes = (targetColumns: MldColumn[], attributes: McdAttribute[], markPrimaryKey = false) => {
+    for (const attr of attributes) {
+        targetColumns.push({
+            key: attr.id,
+            name: dedupeColumnName(targetColumns, resolvePhysicalName(attr.name, attr.alias)),
+            type: formatAttributeSqlType(attr),
+            isPrimaryKey: markPrimaryKey ? attr.isPrimaryKey : false,
+            isForeignKey: false,
+            isNullable: attr.isNullable,
+            isUnique: attr.isUnique,
+            isUnsigned: attr.isUnsigned,
+            defaultValue: attr.defaultValue,
+            checkExpression: attr.checkExpression,
+        });
+    }
+};
 
 export function compileMcdToMld(
     diagram: McdDiagram,
@@ -232,6 +258,23 @@ export function compileMcdToMld(
         const validLinks = assoc.links.filter((l) => tables.has(l.entityId));
         if (validLinks.length < 2) continue;
 
+        const linkEntityIds = new Set(validLinks.map((l) => l.entityId));
+        const uniciteCifs = (diagram.cifs ?? [])
+            .map(normalizeCif)
+            .filter((c) => c.kind === "CIF_UNICITE" && c.associationIds[0] === assoc.id)
+            .map((c) => {
+                const sources = Array.from(new Set(c.entityIds)).filter((id) => linkEntityIds.has(id));
+                const target =
+                    c.targetEntityId && linkEntityIds.has(c.targetEntityId) && !sources.includes(c.targetEntityId)
+                        ? c.targetEntityId
+                        : undefined;
+                return { cif: c, sources, target };
+            })
+            .filter(
+                (u): u is { cif: McdCifConstraint; sources: string[]; target: string } =>
+                    u.sources.length > 0 && Boolean(u.target)
+            );
+
         const manyLinks = validLinks.filter((l) => isMaxMany(l.cardinality));
         const oneLinks = validLinks.filter((l) => !isMaxMany(l.cardinality));
         const assocOverride = overrides[assoc.id];
@@ -248,9 +291,13 @@ export function compileMcdToMld(
             const parentPkPhysical = resolvePhysicalName(parentPk.name, parentPk.alias);
             const parentPkType = formatAttributeSqlType(parentPk);
 
-            const fkColName = resolvePhysicalName(parentPkPhysical, assoc.alias);
+            const fkColName = dedupeColumnName(childTable.columns, resolvePhysicalName(parentPkPhysical, assoc.alias));
             const isRequired = childLink.cardinality === "1,1";
             const isRelative = Boolean(childLink.isRelativeId && isRequired);
+            // Une CIF inverse (parent -> child) impose que la FK dans child soit UNIQUE
+            const hasReverseCif = uniciteCifs.some(
+                (u) => u.sources.length === 1 && u.sources[0] === parentLink.entityId && u.target === childLink.entityId
+            );
 
             childTable.columns.push({
                 key: `fk_${assoc.id}_${parentTable.id}`,
@@ -259,6 +306,7 @@ export function compileMcdToMld(
                 isPrimaryKey: isRelative,
                 isForeignKey: true,
                 isNullable: !isRequired,
+                isUnique: hasReverseCif,
                 isUnsigned: parentPk.isUnsigned,
                 references: {
                     targetTableId: parentTable.id,
@@ -267,20 +315,7 @@ export function compileMcdToMld(
                 },
             });
 
-            for (const attr of assoc.attributes) {
-                childTable.columns.push({
-                    key: attr.id,
-                    name: resolvePhysicalName(attr.name, attr.alias),
-                    type: formatAttributeSqlType(attr),
-                    isPrimaryKey: false,
-                    isForeignKey: false,
-                    isNullable: attr.isNullable,
-                    isUnique: attr.isUnique,
-                    isUnsigned: attr.isUnsigned,
-                    defaultValue: attr.defaultValue,
-                    checkExpression: attr.checkExpression,
-                });
-            }
+            pushAssocAttributes(childTable.columns, assoc.attributes);
             continue;
         }
 
@@ -296,7 +331,7 @@ export function compileMcdToMld(
             const sourcePkPhysical = resolvePhysicalName(sourcePk.name, sourcePk.alias);
             const sourcePkType = formatAttributeSqlType(sourcePk);
 
-            const fkColName = resolvePhysicalName(sourcePkPhysical, assoc.alias);
+            const fkColName = dedupeColumnName(targetTable.columns, resolvePhysicalName(sourcePkPhysical, assoc.alias));
 
             targetTable.columns.push({
                 key: `fk_${assoc.id}_${sourceTable.id}`,
@@ -314,20 +349,51 @@ export function compileMcdToMld(
                 },
             });
 
-            for (const attr of assoc.attributes) {
-                targetTable.columns.push({
-                    key: attr.id,
-                    name: resolvePhysicalName(attr.name, attr.alias),
-                    type: formatAttributeSqlType(attr),
-                    isPrimaryKey: false,
-                    isForeignKey: false,
-                    isNullable: attr.isNullable,
-                    isUnique: attr.isUnique,
-                    isUnsigned: attr.isUnsigned,
-                    defaultValue: attr.defaultValue,
-                    checkExpression: attr.checkExpression,
-                });
-            }
+            pushAssocAttributes(targetTable.columns, assoc.attributes);
+            continue;
+        }
+
+        // Cas B2 : Binaire N-N avec CIF (S -> T) => selon Merise, migration de la FK #T dans S
+        if (
+            validLinks.length === 2 &&
+            manyLinks.length === 2 &&
+            uniciteCifs.length > 0 &&
+            !assocOverride?.collapseJoinIntoEntityId
+        ) {
+            const primary = uniciteCifs[0];
+            const childLink = validLinks.find((l) => l.entityId === primary.sources[0])!;
+            const parentLink = validLinks.find((l) => l.entityId === primary.target)!;
+
+            const childTable = tables.get(childLink.entityId)!;
+            const parentEntity = diagram.entities.find((e) => e.id === parentLink.entityId)!;
+            const parentTable = tables.get(parentLink.entityId)!;
+            const parentPk = getPrimaryKey(parentEntity);
+            const parentPkPhysical = resolvePhysicalName(parentPk.name, parentPk.alias);
+            const parentPkType = formatAttributeSqlType(parentPk);
+
+            const fkColName = dedupeColumnName(childTable.columns, resolvePhysicalName(parentPkPhysical, assoc.alias));
+            const isRequired = childLink.cardinality.startsWith("1");
+            const hasReverseCif = uniciteCifs.some(
+                (u) => u.sources.length === 1 && u.sources[0] === parentLink.entityId && u.target === childLink.entityId
+            );
+
+            childTable.columns.push({
+                key: `fk_${assoc.id}_${parentTable.id}`,
+                name: fkColName,
+                type: parentPkType,
+                isPrimaryKey: false,
+                isForeignKey: true,
+                isNullable: !isRequired,
+                isUnique: hasReverseCif,
+                isUnsigned: parentPk.isUnsigned,
+                references: {
+                    targetTableId: parentTable.id,
+                    table: parentTable.name,
+                    column: parentPkPhysical,
+                },
+            });
+
+            pushAssocAttributes(childTable.columns, assoc.attributes);
             continue;
         }
 
@@ -349,7 +415,7 @@ export function compileMcdToMld(
 
             targetTable.columns.push({
                 key: `fk_${assoc.id}_${sourceTable.id}`,
-                name: resolvePhysicalName(sourcePkPhysical, assoc.alias),
+                name: dedupeColumnName(targetTable.columns, resolvePhysicalName(sourcePkPhysical, assoc.alias)),
                 type: sourcePkType,
                 isPrimaryKey: false,
                 isForeignKey: true,
@@ -362,41 +428,126 @@ export function compileMcdToMld(
                 },
             });
 
-            for (const attr of assoc.attributes) {
-                targetTable.columns.push({
-                    key: attr.id,
-                    name: resolvePhysicalName(attr.name, attr.alias),
-                    type: formatAttributeSqlType(attr),
-                    isPrimaryKey: false,
-                    isForeignKey: false,
-                    isNullable: attr.isNullable,
-                    isUnique: attr.isUnique,
-                    isUnsigned: attr.isUnsigned,
-                    defaultValue: attr.defaultValue,
-                    checkExpression: attr.checkExpression,
-                });
-            }
+            pushAssocAttributes(targetTable.columns, assoc.attributes);
             continue;
         }
 
-        // Table de jointure classique
         const defaultJoinName = resolvePhysicalName(assoc.name, assoc.alias);
         const finalJoinName = assocOverride?.customName?.trim()
             ? toSnakeCase(assocOverride.customName)
             : defaultJoinName;
 
+        // Décomposition par CIF partielle sur association n-aire (n >= 3)
+        let remainingLinks = [...validLinks];
+        if (linkEntityIds.size >= 3 && uniciteCifs.length > 0) {
+            for (const u of uniciteCifs) {
+                const remainingEntityIds = new Set(remainingLinks.map((l) => l.entityId));
+                if (!remainingEntityIds.has(u.target) || !u.sources.every((sid) => remainingEntityIds.has(sid))) {
+                    continue;
+                }
+                const isPartial = u.sources.length + 1 < remainingEntityIds.size;
+                if (!isPartial) continue;
+
+                const targetEntity = diagram.entities.find((e) => e.id === u.target)!;
+                const targetTable = tables.get(u.target)!;
+                const targetPk = getPrimaryKey(targetEntity);
+                const targetPkPhysical = resolvePhysicalName(targetPk.name, targetPk.alias);
+
+                if (u.sources.length === 1) {
+                    const srcLink = remainingLinks.find((l) => l.entityId === u.sources[0])!;
+                    const srcTable = tables.get(u.sources[0])!;
+                    srcTable.columns.push({
+                        key: `cif_fk_${u.cif.id}_${targetTable.id}`,
+                        name: dedupeColumnName(srcTable.columns, targetPkPhysical),
+                        type: formatAttributeSqlType(targetPk),
+                        isPrimaryKey: false,
+                        isForeignKey: true,
+                        isNullable: !srcLink.cardinality.startsWith("1"),
+                        isUnsigned: targetPk.isUnsigned,
+                        references: {
+                            targetTableId: targetTable.id,
+                            table: targetTable.name,
+                            column: targetPkPhysical,
+                        },
+                    });
+                } else {
+                    const decompCols: MldColumn[] = [];
+                    for (const sid of u.sources) {
+                        const sEnt = diagram.entities.find((e) => e.id === sid)!;
+                        const sTable = tables.get(sid)!;
+                        const sPk = getPrimaryKey(sEnt);
+                        const sPkPhysical = resolvePhysicalName(sPk.name, sPk.alias);
+                        decompCols.push({
+                            key: `cif_pk_${u.cif.id}_${sid}`,
+                            name: dedupeColumnName(decompCols, sPkPhysical),
+                            type: formatAttributeSqlType(sPk),
+                            isPrimaryKey: true,
+                            isForeignKey: true,
+                            isNullable: false,
+                            isUnsigned: sPk.isUnsigned,
+                            references: {
+                                targetTableId: sTable.id,
+                                table: sTable.name,
+                                column: sPkPhysical,
+                            },
+                        });
+                    }
+                    decompCols.push({
+                        key: `cif_tgt_${u.cif.id}_${u.target}`,
+                        name: dedupeColumnName(decompCols, targetPkPhysical),
+                        type: formatAttributeSqlType(targetPk),
+                        isPrimaryKey: false,
+                        isForeignKey: true,
+                        isNullable: false,
+                        isUnsigned: targetPk.isUnsigned,
+                        references: {
+                            targetTableId: targetTable.id,
+                            table: targetTable.name,
+                            column: targetPkPhysical,
+                        },
+                    });
+                    const decompName = u.cif.name?.trim()
+                        ? toSnakeCase(u.cif.name)
+                        : `${finalJoinName}_${targetTable.name}`;
+                    joinTables.push({
+                        id: `cif_table_${u.cif.id}`,
+                        name: decompName,
+                        sourceName: u.cif.name || `${assoc.name} (${targetEntity.name})`,
+                        kind: "join",
+                        x: u.cif.x,
+                        y: u.cif.y,
+                        columns: decompCols,
+                    });
+                }
+
+                remainingLinks = remainingLinks.filter((l) => l.entityId !== u.target);
+            }
+        }
+
+        if (remainingLinks.length < 2) continue;
+
+        // CIF complète sur les liens restants : la PK de la table de jointure se limite aux entités sources
+        const remainingEntityIds = new Set(remainingLinks.map((l) => l.entityId));
+        const completeCif = uniciteCifs.find(
+            (u) =>
+                remainingEntityIds.has(u.target) &&
+                u.sources.every((sid) => remainingEntityIds.has(sid)) &&
+                u.sources.length + 1 === remainingEntityIds.size
+        );
+
         const joinColumns: MldColumn[] = [];
-        for (const link of validLinks) {
+        for (const link of remainingLinks) {
             const ent = diagram.entities.find((e) => e.id === link.entityId)!;
             const entTable = tables.get(link.entityId)!;
             const pk = getPrimaryKey(ent);
             const pkPhysical = resolvePhysicalName(pk.name, pk.alias);
+            const isPk = completeCif ? completeCif.sources.includes(link.entityId) : true;
 
             joinColumns.push({
                 key: `jfk_${link.id}`,
-                name: pkPhysical,
+                name: dedupeColumnName(joinColumns, pkPhysical),
                 type: formatAttributeSqlType(pk),
-                isPrimaryKey: true,
+                isPrimaryKey: isPk,
                 isForeignKey: true,
                 isNullable: false,
                 isUnsigned: pk.isUnsigned,
@@ -408,20 +559,7 @@ export function compileMcdToMld(
             });
         }
 
-        for (const attr of assoc.attributes) {
-            joinColumns.push({
-                key: attr.id,
-                name: resolvePhysicalName(attr.name, attr.alias),
-                type: formatAttributeSqlType(attr),
-                isPrimaryKey: attr.isPrimaryKey,
-                isForeignKey: false,
-                isNullable: attr.isNullable,
-                isUnique: attr.isUnique,
-                isUnsigned: attr.isUnsigned,
-                defaultValue: attr.defaultValue,
-                checkExpression: attr.checkExpression,
-            });
-        }
+        pushAssocAttributes(joinColumns, assoc.attributes, true);
 
         const pos = positions[assoc.id] ?? { x: assoc.x, y: assoc.y };
 
@@ -542,21 +680,6 @@ export function generateSqlFromMcd(
             defs.push(parts.join(" "));
         }
 
-        // Contraintes CIF d'unicité ciblant cette table
-        const tableCifs = (diagram.cifs ?? []).filter((c) => c.entityIds.includes(table.id));
-        for (const cif of tableCifs) {
-            if (cif.kind === "CIF_UNICITE") {
-                const targetCols = (cif.attributeIds ?? [])
-                    .map((attrId) => table.columns.find((c) => c.key === attrId)?.name)
-                    .filter((n): n is string => Boolean(n));
-
-                if (targetCols.length > 0) {
-                    const constraintName = toSnakeCase(cif.name || `uq_${table.name}_${targetCols.join("_")}`);
-                    defs.push(`    CONSTRAINT ${q(constraintName)} UNIQUE (${targetCols.map(q).join(", ")})`);
-                }
-            }
-        }
-
         if (pkCols.length > 0) {
             defs.push(`    PRIMARY KEY (${pkCols.join(", ")})`);
         }
@@ -571,34 +694,6 @@ export function generateSqlFromMcd(
 
         lines.push(defs.join(",\n"));
         lines.push(dialect === "mysql" ? ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n" : ");\n");
-    }
-
-    // Documentation SQL des contraintes CIF inter-relation et sur spécialisation
-    const complexCifs = (diagram.cifs ?? []).filter(
-        (c) => c.kind === "CIF_INTER_RELATION" || c.kind === "CIF_SPECIALISATION"
-    );
-    if (complexCifs.length > 0) {
-        lines.push("-- ----------------------------------------------------------------------------");
-        lines.push("-- Règles d'intégrité fonctionnelle (CIF) à appliquer via Trigger / Application");
-        lines.push("-- ----------------------------------------------------------------------------");
-        for (const cif of complexCifs) {
-            const label = cif.kind === "CIF_INTER_RELATION" ? "CIF Inter-relation" : "CIF Spécialisation";
-            const entNames = cif.entityIds
-                .map((id) => diagram.entities.find((e) => e.id === id)?.name)
-                .filter(Boolean)
-                .join(", ");
-            const assocNames = cif.associationIds
-                .map((id) => diagram.associations.find((a) => a.id === id)?.name)
-                .filter(Boolean)
-                .join(", ");
-            lines.push(
-                `-- [${label}] ${cif.name || cif.id} | Entités: ${entNames || "Aucune"} | Associations: ${assocNames || "Aucune"}`
-            );
-            if (cif.description?.trim()) {
-                lines.push(`--   Détail : ${cif.description.trim()}`);
-            }
-        }
-        lines.push("");
     }
 
     // Commentaires déposés sur le diagramme

@@ -2,6 +2,8 @@ import { useState, useEffect, useCallback, useRef, type PointerEvent } from "rea
 import type { McdDiagram } from "../../types/mcd";
 import type { DiagramMeta } from "../../pages/McdEditorPage";
 import { compileMcdToMld, generateSqlFromMcd, type SqlDialect } from "./generator/sqlGenerator";
+import { generateCifSql, translateCifs } from "./generator/cifSqlGenerator";
+import { commonEntityIds, normalizeCif, resolveInterAssociations, resolveInterScope } from "./constants/cifMeta";
 import { McdEntityNode } from "./node/McdEntityNode";
 import { McdAssocNode } from "./node/McdAssocNode";
 import { McdInheritanceNode } from "./node/McdInheritanceNode";
@@ -9,8 +11,9 @@ import { McdCifNode } from "./node/McdCifNode";
 import { McdInspector } from "./inspector/McdInspector";
 import { MldInspector } from "./inspector/MldInspector";
 import { SqlPreviewPanel } from "./inspector/SqlPreviewPanel";
-import { MldView } from "./MldView";
+import { MldView } from "./MldView.tsx";
 import { McdSvgLinksLayer } from "./canvas/McdSvgLinksLayer";
+import { McdCifLinksLayer } from "./canvas/McdCifLinksLayer";
 import { McdToolsSlot } from "./toolbar/McdToolsSlot";
 import { CollabHeaderSlot } from "./toolbar/CollabHeaderSlot";
 import { useMcdMenuBar } from "./toolbar/useMcdMenuBar";
@@ -156,7 +159,8 @@ export function McdEditor({ diagramUuid = null, onDiagramMetaChange }: McdEditor
             linking.setAssocSession(null);
             if (view) setCanvasView(view);
             if (clearUrl) {
-                lastLoadedUuidRef.current = null;
+                // NB : on ne remet PAS lastLoadedUuidRef à null ici (sinon l'ancien diagramme est rechargé
+                // tant que l'URL n'a pas basculé) ; il est réinitialisé quand diagramUuid devient null.
                 navigate("/mcd", { replace: true });
             }
         },
@@ -204,22 +208,26 @@ export function McdEditor({ diagramUuid = null, onDiagramMetaChange }: McdEditor
         const cifMap = byKind("cif");
         const comMap = byKind("comment");
 
+        // ⚠ On ne copie QUE x / y : l'update contient aussi { kind, id } et un spread complet
+        // écrasait `kind` des CIF ("CIF_UNICITE" -> "cif"), ce qui faisait planter McdCifNode.
+        const pos = (u: { x: number; y: number }) => ({ x: u.x, y: u.y });
+
         updateDiagram((prev) => ({
             ...prev,
             entities: entMap.size
-                ? prev.entities.map((e) => (entMap.has(e.id) ? { ...e, ...entMap.get(e.id)! } : e))
+                ? prev.entities.map((e) => (entMap.has(e.id) ? { ...e, ...pos(entMap.get(e.id)!) } : e))
                 : prev.entities,
             associations: assocMap.size
-                ? prev.associations.map((a) => (assocMap.has(a.id) ? { ...a, ...assocMap.get(a.id)! } : a))
+                ? prev.associations.map((a) => (assocMap.has(a.id) ? { ...a, ...pos(assocMap.get(a.id)!) } : a))
                 : prev.associations,
             inheritances: inhMap.size
-                ? (prev.inheritances ?? []).map((i) => (inhMap.has(i.id) ? { ...i, ...inhMap.get(i.id)! } : i))
+                ? (prev.inheritances ?? []).map((i) => (inhMap.has(i.id) ? { ...i, ...pos(inhMap.get(i.id)!) } : i))
                 : prev.inheritances,
             cifs: cifMap.size
-                ? (prev.cifs ?? []).map((c) => (cifMap.has(c.id) ? { ...c, ...cifMap.get(c.id)! } : c))
+                ? (prev.cifs ?? []).map((c) => (cifMap.has(c.id) ? { ...normalizeCif(c), ...pos(cifMap.get(c.id)!) } : c))
                 : prev.cifs,
             comments: comMap.size
-                ? (prev.comments ?? []).map((c) => (comMap.has(c.id) ? { ...c, ...comMap.get(c.id)! } : c))
+                ? (prev.comments ?? []).map((c) => (comMap.has(c.id) ? { ...c, ...pos(comMap.get(c.id)!) } : c))
                 : prev.comments,
         }));
     });
@@ -284,19 +292,114 @@ export function McdEditor({ diagramUuid = null, onDiagramMetaChange }: McdEditor
 
         if (linking.linkingTarget?.kind === "cif") {
             if (kind === "entity" || kind === "association") {
+                const activeRaw = (diagram.cifs ?? []).find((raw) => raw.id === linking.linkingTarget!.id);
+                if (activeRaw && kind === "entity") {
+                    const activeCif = normalizeCif(activeRaw);
+                    if (activeCif.kind === "CIF_UNICITE" && activeCif.associationIds[0]) {
+                        const targetAssoc = diagram.associations.find((a) => a.id === activeCif.associationIds[0]);
+                        if (targetAssoc && !targetAssoc.links.some((l) => l.entityId === id)) {
+                            studioToast.warning(
+                                "Entité non liée",
+                                `« ${targetAssoc.name} » ne relie pas cette entité.`
+                            );
+                            startDrag(e, [{ kind, id, x: currentX, y: currentY }]);
+                            return;
+                        }
+                    } else if (activeCif.kind === "CIF_INTER_RELATION") {
+                        const assocs = resolveInterAssociations(activeCif, diagram.associations);
+                        if (assocs.length >= 2) {
+                            const common = commonEntityIds(assocs);
+                            if (!common.includes(id)) {
+                                studioToast.warning(
+                                    "Pivot invalide",
+                                    "Seules les entités communes aux associations reliées peuvent servir de pivot."
+                                );
+                                startDrag(e, [{ kind, id, x: currentX, y: currentY }]);
+                                return;
+                            }
+                            const scope = resolveInterScope(activeCif, assocs);
+                            if (scope.includes(id) && scope.length <= 1) {
+                                studioToast.info(
+                                    "Pivot requis",
+                                    "Au moins une entité commune doit rester sélectionnée comme pivot."
+                                );
+                                startDrag(e, [{ kind, id, x: currentX, y: currentY }]);
+                                return;
+                            }
+                        }
+                    }
+                }
+
                 updateDiagram((prev) => ({
                     ...prev,
-                    cifs: (prev.cifs ?? []).map((c) => {
-                        if (c.id !== linking.linkingTarget!.id) return c;
+                    cifs: (prev.cifs ?? []).map((raw) => {
+                        if (raw.id !== linking.linkingTarget!.id) return raw;
+                        const c = normalizeCif(raw);
+
                         if (kind === "entity") {
+                            if (c.kind === "CIF_UNICITE") {
+                                // 1 clic = source (trait plein), 2 clics = cible (flèche), 3 clics = retirer
+                                if (c.targetEntityId === id) return { ...c, targetEntityId: undefined };
+                                if (c.entityIds.includes(id)) {
+                                    return { ...c, entityIds: c.entityIds.filter((x) => x !== id), targetEntityId: id };
+                                }
+                                return { ...c, entityIds: [...c.entityIds, id] };
+                            }
+                            // inter-associations : entités de la portée (pivot)
+                            const assocs = resolveInterAssociations(c, prev.associations);
+                            if (assocs.length >= 2) {
+                                const common = commonEntityIds(assocs);
+                                if (!common.includes(id)) return c;
+                                const scope = resolveInterScope(c, assocs);
+                                if (scope.includes(id)) {
+                                    return scope.length > 1 ? { ...c, entityIds: scope.filter((x) => x !== id) } : c;
+                                }
+                                return { ...c, entityIds: [...scope, id] };
+                            }
                             const exists = c.entityIds.includes(id);
                             return { ...c, entityIds: exists ? c.entityIds.filter((x) => x !== id) : [...c.entityIds, id] };
                         }
-                        const exists = c.associationIds.includes(id);
-                        return {
-                            ...c,
-                            associationIds: exists ? c.associationIds.filter((x) => x !== id) : [...c.associationIds, id],
-                        };
+
+                        if (c.kind === "CIF_UNICITE") {
+                            // une seule association ; on garde les entités déterminantes qui en font partie
+                            const exists = c.associationIds.includes(id);
+                            const target = prev.associations.find((a) => a.id === id);
+                            return {
+                                ...c,
+                                associationIds: exists ? [] : [id],
+                                entityIds: exists
+                                    ? c.entityIds
+                                    : c.entityIds.filter((eid) => target?.links.some((l) => l.entityId === eid)),
+                                targetEntityId:
+                                    exists || (c.targetEntityId && target?.links.some((l) => l.entityId === c.targetEntityId))
+                                        ? c.targetEntityId
+                                        : undefined,
+                            };
+                        }
+
+                        let nextAssocIds: string[];
+                        if (c.operator === "I") {
+                            const s0 = c.associationIds[0] ?? "";
+                            const s1 = c.associationIds[1] ?? "";
+                            if (s0 === id) nextAssocIds = s1 ? ["", s1] : [];
+                            else if (s1 === id) nextAssocIds = s0 ? [s0] : [];
+                            else if (!s0) nextAssocIds = s1 ? [id, s1] : [id];
+                            else if (!s1) nextAssocIds = [s0, id];
+                            else nextAssocIds = [s1, id];
+                        } else {
+                            const exists = c.associationIds.includes(id);
+                            nextAssocIds = exists
+                                ? c.associationIds.filter((x) => x !== id)
+                                : [...c.associationIds, id];
+                        }
+
+                        const nextAssocs = resolveInterAssociations({ ...c, associationIds: nextAssocIds }, prev.associations);
+                        const nextCommon = nextAssocs.length >= 2 ? commonEntityIds(nextAssocs) : null;
+                        const nextEntityIds = nextCommon
+                            ? c.entityIds.filter((eid) => nextCommon.includes(eid))
+                            : c.entityIds;
+
+                        return { ...c, associationIds: nextAssocIds, entityIds: nextEntityIds };
                     }),
                 }));
             } else if (kind === "cif") {
@@ -327,7 +430,9 @@ export function McdEditor({ diagramUuid = null, onDiagramMetaChange }: McdEditor
     };
 
     const mldTables = compileMcdToMld(diagram, mldPositions);
-    const sqlOutput = generateSqlFromMcd(diagram, dialect, mldPositions);
+    const cifNotes = translateCifs(diagram, mldTables, dialect);
+    // Les CIF (unicité / inter-associations) sont ajoutées à la suite du script : ALTER TABLE ... UNIQUE / CHECK
+    const sqlOutput = generateSqlFromMcd(diagram, dialect, mldPositions) + generateCifSql(diagram, mldTables, dialect);
 
     const handleDownloadSql = () => {
         const blob = new Blob([sqlOutput], { type: "application/sql" });
@@ -368,7 +473,7 @@ export function McdEditor({ diagramUuid = null, onDiagramMetaChange }: McdEditor
         onAddEntity: actions.addEntity,
         onAssociationToolClick: linking.handleAssociationToolClick,
         onAddInheritance: actions.addInheritance,
-        onAddCif: () => actions.addCifConstraint("CIF_SPECIALISATION"),
+        onAddCif: () => actions.addCifConstraint("CIF_UNICITE"),
         onAddComment: () => actions.addCommentNote(canvasView),
         onDeleteSelected: actions.deleteSelected,
         onChangeCanvasView: setCanvasView,
@@ -506,6 +611,7 @@ export function McdEditor({ diagramUuid = null, onDiagramMetaChange }: McdEditor
                         onViewportChange={setMldViewport}
                         onCursorMove={broadcastCursor}
                         remoteCursors={remoteCursors}
+                        cifNotes={cifNotes}
                         onSelectTable={(id) => {
                             setSelectedMldTableId(id);
                             setRightPanel("inspector");
@@ -532,9 +638,28 @@ export function McdEditor({ diagramUuid = null, onDiagramMetaChange }: McdEditor
                             setSelectedItems([]);
                             linking.setLinkingTarget(null);
                         }}
-                        svgLayer={<McdSvgLinksLayer diagram={diagram} />}
+                        svgLayer={
+                            <>
+                                <McdSvgLinksLayer diagram={diagram} />
+                                <McdCifLinksLayer diagram={diagram} />
+                            </>
+                        }
                     >
                         {diagram.entities.map((entity) => {
+                            const activeCifRaw =
+                                linking.linkingTarget?.kind === "cif"
+                                    ? (diagram.cifs ?? []).find((c) => c.id === linking.linkingTarget!.id)
+                                    : undefined;
+                            const isLinkedByCif = (() => {
+                                if (!activeCifRaw) return false;
+                                const c = normalizeCif(activeCifRaw);
+                                if (c.kind === "CIF_UNICITE") {
+                                    return c.entityIds.includes(entity.id) || c.targetEntityId === entity.id;
+                                }
+                                const assocs = resolveInterAssociations(c, diagram.associations);
+                                return resolveInterScope(c, assocs).includes(entity.id);
+                            })();
+
                             const isLinkedToTarget =
                                 linking.assocSession !== null
                                     ? linking.assocSession.entityIds.includes(entity.id)
@@ -542,11 +667,7 @@ export function McdEditor({ diagramUuid = null, onDiagramMetaChange }: McdEditor
                                         ? (diagram.inheritances ?? [])
                                         .find((i) => i.id === linking.linkingTarget!.id)
                                         ?.childIds.includes(entity.id) ?? false
-                                        : linking.linkingTarget?.kind === "cif"
-                                            ? (diagram.cifs ?? [])
-                                            .find((c) => c.id === linking.linkingTarget!.id)
-                                            ?.entityIds.includes(entity.id) ?? false
-                                            : false;
+                                        : isLinkedByCif;
 
                             return (
                                 <McdEntityNode

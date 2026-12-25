@@ -104,51 +104,6 @@ export function McdSvgLinksLayer({ diagram }: McdSvgLinksLayerProps) {
                     </g>
                 );
             })}
-
-            {/* Liens Contraintes CIF */}
-            {(diagram.cifs ?? []).map((cif) => {
-                const cx = cif.x + 38;
-                const cy = cif.y + 16;
-                const strokeColor =
-                    cif.kind === "CIF_UNICITE" ? "#0891b2" : cif.kind === "CIF_INTER_RELATION" ? "#d97706" : "#7c3aed";
-
-                return (
-                    <g key={cif.id}>
-                        {cif.entityIds.map((eid) => {
-                            const ent = diagram.entities.find((e) => e.id === eid);
-                            if (!ent) return null;
-                            return (
-                                <line
-                                    key={`cif_e_${eid}`}
-                                    x1={cx}
-                                    y1={cy}
-                                    x2={ent.x + 105}
-                                    y2={ent.y + 40}
-                                    stroke={strokeColor}
-                                    strokeWidth={1.75}
-                                    strokeDasharray="5 4"
-                                />
-                            );
-                        })}
-                        {cif.associationIds.map((aid) => {
-                            const assoc = diagram.associations.find((a) => a.id === aid);
-                            if (!assoc) return null;
-                            return (
-                                <line
-                                    key={`cif_a_${aid}`}
-                                    x1={cx}
-                                    y1={cy}
-                                    x2={assoc.x + 65}
-                                    y2={assoc.y + 22}
-                                    stroke={strokeColor}
-                                    strokeWidth={1.75}
-                                    strokeDasharray="5 4"
-                                />
-                            );
-                        })}
-                    </g>
-                );
-            })}
         </>
     );
 }

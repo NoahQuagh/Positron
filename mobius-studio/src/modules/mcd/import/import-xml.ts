@@ -2,10 +2,13 @@ import type {
     McdDiagram,
     McdEntity,
     McdAssociation,
+    McdInheritance,
+    McdCifConstraint,
     McdLink,
     McdAttribute,
     Cardinality,
 } from "@/types/mcd.ts";
+import { normalizeCif } from "../constants/cifMeta.ts";
 import { parseWinDesignXml, type McdSchema, type WinDesignDataType } from "../generator/xmlGenerator.ts";
 import { studioToast } from "@/components/ui/ToastManager";
 
@@ -15,12 +18,26 @@ function mapWinDesignTypeToEditor(type: WinDesignDataType, length?: number, prec
     switch (type) {
         case "INT":
             return "INT";
+        case "BIGINT":
+            return "BIGINT";
+        case "SMALLINT":
+            return "SMALLINT";
+        case "FLOAT":
+            return `FLOAT(${length ?? 10},${precision ?? 2})`;
         case "DECIMAL":
             return `DECIMAL(${length ?? 10},${precision ?? 2})`;
         case "DATE":
+            return "DATE";
+        case "DATETIME":
             return "DATETIME";
+        case "TIMESTAMP":
+            return "TIMESTAMP";
         case "BOOLEAN":
             return "BOOLEAN";
+        case "TEXT":
+            return "TEXT";
+        case "CHAR":
+            return `CHAR(${length ?? 50})`;
         case "VARCHAR":
         default:
             return `VARCHAR(${length ?? 255})`;
@@ -35,33 +52,48 @@ function mapWinDesignCardToEditor(card: string): Cardinality {
     return "0,n";
 }
 
-function convertMcdSchemaToDiagram(schema: McdSchema): McdDiagram {
+function convertXmlAttrToEditor(attr: {
+    name: string;
+    alias?: string;
+    type: WinDesignDataType;
+    length?: number;
+    precision?: number;
+    isPrimaryKey?: boolean;
+    isRequired?: boolean;
+    defaultValue?: string;
+}): McdAttribute {
+    const isDecimalLike = attr.type === "DECIMAL" || attr.type === "FLOAT";
+    const isLengthLike = attr.type === "VARCHAR" || attr.type === "CHAR";
+    return {
+        id: `attr_${uid()}`,
+        name: attr.name,
+        alias: attr.alias ?? "",
+        type: mapWinDesignTypeToEditor(attr.type, attr.length, attr.precision),
+        length: isLengthLike ? attr.length : undefined,
+        precision: isDecimalLike ? (attr.length ?? 10) : undefined,
+        scale: isDecimalLike ? (attr.precision ?? 2) : undefined,
+        isPrimaryKey: Boolean(attr.isPrimaryKey),
+        isNullable: !attr.isRequired && !attr.isPrimaryKey,
+        isAutoIncrement: Boolean(attr.isPrimaryKey && (attr.type === "INT" || attr.type === "BIGINT" || attr.type === "SMALLINT")),
+        defaultValue: attr.defaultValue ?? "",
+    };
+}
+
+export function convertMcdSchemaToDiagram(schema: McdSchema): McdDiagram {
     const nameToEntity = new Map<string, McdEntity>();
+    const nameToAssoc = new Map<string, McdAssociation>();
 
     const entities: McdEntity[] = schema.entities.map((ent, idx) => {
         const col = idx % 2;
         const row = Math.floor(idx / 2);
 
-        const attributes: McdAttribute[] = ent.attributes.map((attr) => ({
-            id: `attr_${uid()}`,
-            name: attr.name,
-            alias: "",
-            type: mapWinDesignTypeToEditor(attr.type, attr.length, attr.precision),
-            length: attr.length,
-            precision: attr.type === "DECIMAL" ? (attr.precision ?? 2) : attr.precision,
-            scale: attr.type === "DECIMAL" ? (attr.precision ?? 2) : undefined,
-            isPrimaryKey: Boolean(attr.isPrimaryKey),
-            isNullable: !attr.isRequired && !attr.isPrimaryKey,
-            isAutoIncrement: Boolean(attr.isPrimaryKey && attr.type === "INT"),
-        }));
-
         const created: McdEntity = {
             id: `ent_${uid()}`,
             name: ent.name,
-            alias: "",
-            x: 90 + col * 450,
-            y: 120 + row * 240,
-            attributes,
+            alias: ent.alias ?? "",
+            x: ent.x ?? 90 + col * 450,
+            y: ent.y ?? 120 + row * 240,
+            attributes: ent.attributes.map(convertXmlAttrToEditor),
         };
 
         nameToEntity.set(ent.name, created);
@@ -69,53 +101,110 @@ function convertMcdSchemaToDiagram(schema: McdSchema): McdDiagram {
     });
 
     const associations: McdAssociation[] = schema.relations.map((rel, idx) => {
-        const e1 = nameToEntity.get(rel.links[0].entityName);
-        const e2 = nameToEntity.get(rel.links[1].entityName);
+        const links: McdLink[] = rel.links
+            .map((l) => {
+                const target = nameToEntity.get(l.entityName);
+                if (!target) return null;
+                return {
+                    id: `link_${uid()}`,
+                    entityId: target.id,
+                    cardinality: mapWinDesignCardToEditor(l.cardinality),
+                    isRelativeId: Boolean(l.isRelativeId),
+                };
+            })
+            .filter((l): l is NonNullable<typeof l> => Boolean(l));
 
-        const x = e1 && e2 ? Math.round((e1.x + e2.x) / 2 + 40) : 335;
-        const y = e1 && e2 ? Math.round((e1.y + e2.y) / 2 + 35) : 155 + idx * 120;
+        const linkedEntities = links.map((l) => nameToEntity.get(entities.find((e) => e.id === l.entityId)?.name ?? "")).filter(Boolean) as McdEntity[];
+        const x =
+            rel.x ??
+            (linkedEntities.length > 0
+                ? Math.round(linkedEntities.reduce((s, e) => s + e.x, 0) / linkedEntities.length + 40)
+                : 335);
+        const y =
+            rel.y ??
+            (linkedEntities.length > 0
+                ? Math.round(linkedEntities.reduce((s, e) => s + e.y, 0) / linkedEntities.length + 35)
+                : 155 + idx * 120);
 
-        const links: McdLink[] = [];
-        if (e1) {
-            links.push({
-                id: `link_${uid()}`,
-                entityId: e1.id,
-                cardinality: mapWinDesignCardToEditor(rel.links[0].cardinality),
-                isRelativeId: false,
-            });
-        }
-        if (e2) {
-            links.push({
-                id: `link_${uid()}`,
-                entityId: e2.id,
-                cardinality: mapWinDesignCardToEditor(rel.links[1].cardinality),
-                isRelativeId: false,
-            });
-        }
-
-        return {
+        const created: McdAssociation = {
             id: `assoc_${uid()}`,
             name: rel.name,
-            alias: "",
+            alias: rel.alias ?? "",
             x,
             y,
-            attributes: [],
+            attributes: (rel.attributes ?? []).map(convertXmlAttrToEditor),
             links,
         };
+        nameToAssoc.set(rel.name, created);
+        return created;
+    });
+
+    const inheritances: McdInheritance[] = (schema.inheritances ?? [])
+        .map((inh) => {
+            const parent = nameToEntity.get(inh.parentName);
+            if (!parent) return null;
+            const childIds = inh.childNames
+                .map((cn) => nameToEntity.get(cn)?.id)
+                .filter((id): id is string => Boolean(id));
+            return {
+                id: `inh_${uid()}`,
+                parentId: parent.id,
+                childIds,
+                constraint: inh.constraint,
+                strategy: inh.strategy,
+                x: inh.x ?? parent.x + 80,
+                y: inh.y ?? parent.y + 150,
+            };
+        })
+        .filter((i): i is NonNullable<typeof i> => Boolean(i));
+
+    const cifs: McdCifConstraint[] = (schema.cifs ?? []).map((c, idx) => {
+        const entityIds = c.entityNames
+            .map((en) => nameToEntity.get(en)?.id)
+            .filter((id): id is string => Boolean(id));
+        const associationIds = c.associationNames.map((an) => (an ? nameToAssoc.get(an)?.id ?? "" : ""));
+        const targetEntityId = c.targetEntityName ? nameToEntity.get(c.targetEntityName)?.id : undefined;
+
+        const linkedAssocs = associationIds
+            .map((aid) => associations.find((a) => a.id === aid))
+            .filter((a): a is McdAssociation => Boolean(a));
+        const x =
+            c.x ??
+            (linkedAssocs.length > 0
+                ? Math.round(linkedAssocs.reduce((s, a) => s + a.x, 0) / linkedAssocs.length + 60)
+                : 260 + idx * 50);
+        const y =
+            c.y ??
+            (linkedAssocs.length > 0
+                ? Math.round(linkedAssocs.reduce((s, a) => s + a.y, 0) / linkedAssocs.length - 80)
+                : 240);
+
+        return normalizeCif({
+            id: `cif_${uid()}`,
+            name: c.name,
+            kind: c.kind,
+            operator: c.operator,
+            description: c.description,
+            entityIds,
+            associationIds,
+            targetEntityId,
+            x,
+            y,
+        });
     });
 
     return {
         entities,
         associations,
-        inheritances: [],
-        cifs: [],
+        inheritances,
+        cifs,
         comments: [],
         mldCartouche: {
             visible: true,
             title: schema.modelName || "Schéma Importé",
-            author: "",
+            author: schema.author || "",
             version: "1.0",
-            description: "",
+            description: schema.description || "",
             x: 40,
             y: 420,
         },

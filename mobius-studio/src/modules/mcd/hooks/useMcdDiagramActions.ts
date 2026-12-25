@@ -146,19 +146,53 @@ export function useMcdDiagramActions({
     const addCifConstraint = (kind: CifKind) => {
         const id = `cif_${uid()}`;
         const index = (diagram.cifs ?? []).length + 1;
-        const preselectedEntities = selectedItems.filter((s) => s.kind === "entity").map((s) => s.id);
-        const preselectedAssocs = selectedItems.filter((s) => s.kind === "association").map((s) => s.id);
+        const selectedEntityIds = selectedItems.filter((s) => s.kind === "entity").map((s) => s.id);
+        const selectedAssocIds = selectedItems.filter((s) => s.kind === "association").map((s) => s.id);
+
+        let entityIds: string[] = [];
+        let associationIds: string[] = [];
+
+        if (kind === "CIF_UNICITE") {
+            // une CIF d'unicité porte sur UNE association ; les entités déterminantes se choisissent ensuite
+            const assoc = diagram.associations.find((a) => selectedAssocIds.includes(a.id));
+            if (assoc) {
+                associationIds = [assoc.id];
+                entityIds = selectedEntityIds.filter((eid) => assoc.links.some((l) => l.entityId === eid));
+            }
+        } else {
+            // contrainte inter-associations : une entité pivot + au moins deux associations qui la touchent
+            const pivotId = selectedEntityIds[0];
+            if (pivotId) {
+                entityIds = [pivotId];
+                const touching = diagram.associations.filter((a) => a.links.some((l) => l.entityId === pivotId));
+                const chosen = selectedAssocIds.filter((aid) => touching.some((a) => a.id === aid));
+                associationIds = chosen.length >= 2 ? chosen : touching.slice(0, 2).map((a) => a.id);
+            } else {
+                associationIds = selectedAssocIds;
+            }
+        }
+
+        const anchors = diagram.associations.filter((a) => associationIds.includes(a.id));
+        const x =
+            anchors.length > 0
+                ? Math.round(anchors.reduce((sum, a) => sum + a.x, 0) / anchors.length + 70)
+                : (260 - mcdViewport.pan.x) / mcdViewport.zoom + (index * 20) % 160;
+        const y =
+            anchors.length > 0
+                ? Math.round(anchors.reduce((sum, a) => sum + a.y, 0) / anchors.length - 80)
+                : (240 - mcdViewport.pan.y) / mcdViewport.zoom + (index * 20) % 140;
 
         const newCif: McdCifConstraint = {
             id,
             name: `CIF_${index}`,
             kind,
             description: "",
-            entityIds: preselectedEntities,
-            associationIds: preselectedAssocs,
-            attributeIds: [],
-            x: (260 - mcdViewport.pan.x) / mcdViewport.zoom + (index * 20) % 160,
-            y: (240 - mcdViewport.pan.y) / mcdViewport.zoom + (index * 20) % 140,
+            entityIds,
+            associationIds,
+            targetEntityId: undefined,
+            operator: kind === "CIF_INTER_RELATION" ? "X" : undefined,
+            x,
+            y,
         };
 
         updateDiagram((prev) => ({ ...prev, cifs: [...(prev.cifs ?? []), newCif] }));
@@ -230,6 +264,7 @@ export function useMcdDiagramActions({
                     ...c,
                     entityIds: c.entityIds.filter((eid) => !entityIds.has(eid)),
                     associationIds: c.associationIds.filter((aid) => !assocIds.has(aid)),
+                    targetEntityId: c.targetEntityId && entityIds.has(c.targetEntityId) ? undefined : c.targetEntityId,
                 })),
             comments: (prev.comments ?? []).filter((c) => !commentIds.has(c.id)),
         }));

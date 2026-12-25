@@ -1,5 +1,6 @@
 import type { PointerEvent } from "react";
-import type { CifKind, McdCifConstraint } from "../../../types/mcd.ts";
+import type { McdCifConstraint } from "../../../types/mcd.ts";
+import { cifBadge } from "../constants/cifMeta";
 
 interface McdCifNodeProps {
     cif: McdCifConstraint;
@@ -11,11 +12,8 @@ interface McdCifNodeProps {
     onPointerUp: () => void;
 }
 
-const CIF_BADGE_MAP: Record<CifKind, { short: string; color: string; label: string }> = {
-    CIF_UNICITE: { short: "CIF-U", color: "#0891b2", label: "CIF d'unicité" },
-    CIF_INTER_RELATION: { short: "CIF-IR", color: "#d97706", label: "CIF inter-relation" },
-    CIF_SPECIALISATION: { short: "CIF-S", color: "#7c3aed", label: "CIF sur spécialisation" },
-};
+/** Taille du rond (utilisée aussi pour la sélection au lasso). */
+export const CIF_NODE_SIZE = 44;
 
 export function McdCifNode({
                                cif,
@@ -26,7 +24,9 @@ export function McdCifNode({
                                onPointerMove,
                                onPointerUp,
                            }: McdCifNodeProps) {
-    const meta = CIF_BADGE_MAP[cif.kind];
+    // cifBadge tolère un `kind` invalide (diagrammes enregistrés avant la correction du drag)
+    const badge = cifBadge(cif);
+    const isLong = badge.text.length > 2;
 
     return (
         <div
@@ -34,38 +34,52 @@ export function McdCifNode({
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
             onClick={(e) => e.stopPropagation()}
-            title={`${meta.label}${cif.description ? ` — ${cif.description}` : ""}`}
+            title={`${badge.label}${cif.name ? ` — ${cif.name}` : ""}${cif.description ? `\n${cif.description}` : ""}`}
             style={{
                 position: "absolute",
                 left: cif.x,
                 top: cif.y,
-                minWidth: 74,
-                padding: "5px 10px",
-                borderRadius: 999,
-                background: "#18181b",
+                width: CIF_NODE_SIZE,
+                height: CIF_NODE_SIZE,
+                borderRadius: "50%",
+                background: badge.color,
                 border: `2px ${isSelected ? "dashed" : "solid"} ${
                     isLinkingMode
                         ? "var(--select-border-color-node-linked, #16a34a)"
                         : isSelected
                             ? "var(--select-border-color-node, #38bdf8)"
-                            : meta.color
+                            : "rgba(255,255,255,0.35)"
                 }`,
                 boxShadow: "0 6px 16px rgba(0,0,0,0.45)",
                 cursor: "inherit",
                 userSelect: "none",
-                textAlign: "center",
                 display: "flex",
-                flexDirection: "column",
                 alignItems: "center",
-                gap: 2,
+                justifyContent: "center",
+                color: "#fff",
+                fontWeight: 800,
+                fontSize: isLong ? 11 : 16,
+                letterSpacing: "0.02em",
                 transition: isDragging ? "none" : "left 45ms linear, top 45ms linear",
             }}
         >
-            <span style={{ fontSize: 11, fontWeight: 800, color: meta.color, letterSpacing: "0.04em" }}>
-                {meta.short}
-            </span>
+            {badge.text}
             {cif.name && (
-                <span style={{ fontSize: 10, color: "#d4d4d8", maxWidth: 110, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                <span
+                    style={{
+                        position: "absolute",
+                        top: "100%",
+                        marginTop: 3,
+                        fontSize: 10,
+                        fontWeight: 500,
+                        color: "#d4d4d8",
+                        maxWidth: 110,
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                        pointerEvents: "none",
+                    }}
+                >
                     {cif.name}
                 </span>
             )}
